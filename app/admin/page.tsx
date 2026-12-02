@@ -11,6 +11,13 @@ type Film = {
   poster: string;
 };
 
+type Draft = {
+  id: string;
+  categoryId: string;
+  title: string;
+  folderUrl: string;
+};
+
 type Category = {
   id: string;
   title: string;
@@ -30,6 +37,44 @@ async function errorMessage(response: Response): Promise<string> {
   }
 }
 
+function Chevron({ direction }: { direction: 'up' | 'down' }) {
+  return (
+    <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d={direction === 'up' ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function MoveArrow({ direction }: { direction: 'up' | 'down' }) {
+  const up = direction === 'up';
+  return (
+    <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d={up ? 'M12 19V6' : 'M12 5v13'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+      />
+      <path
+        d={up ? 'M6 11l6-6 6 6' : 'M6 13l6 6 6-6'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export default function AdminPage() {
   const [ready, setReady] = useState(false);
   const [authed, setAuthed] = useState(false);
@@ -38,11 +83,19 @@ export default function AdminPage() {
   const [pending, setPending] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [openIds, setOpenIds] = useState<string[]>([]);
 
   const loadCatalog = async () => {
     const response = await fetch('/api/catalog', { cache: 'no-store' });
     const body = (await response.json()) as { categories: Category[] };
     setCategories(body.categories ?? []);
+    const draftsResponse = await fetch('/api/drafts', { cache: 'no-store' });
+    if (!draftsResponse.ok) return;
+    const draftsBody = (await draftsResponse.json()) as { drafts?: Draft[] };
+    setDrafts(draftsBody.drafts ?? []);
   };
 
   useEffect(() => {
@@ -81,8 +134,31 @@ export default function AdminPage() {
 
   const logout = async () => {
     await fetch('/api/admin/logout', { method: 'POST' });
+    setMenuOpen(false);
     setAuthed(false);
     setCategories([]);
+  };
+
+  const moveCategory = async (category: Category, direction: 'up' | 'down') => {
+    if (pending) return;
+    setMessage('');
+    setPending(true);
+    try {
+      const response = await fetch(`/api/categories/${category.id}/move`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ direction }),
+      });
+      if (!response.ok) {
+        setMessage(await errorMessage(response));
+        return;
+      }
+      await loadCatalog();
+    } catch {
+      setMessage('Déplacement impossible.');
+    } finally {
+      setPending(false);
+    }
   };
 
   const createCategory = async (event: FormEvent<HTMLFormElement>) => {
@@ -130,7 +206,7 @@ export default function AdminPage() {
 
   const removeCategory = async (category: Category) => {
     if (pending) return;
-    if (!window.confirm(`Supprimer la catégorie « ${category.title} » et tous ses films ?`)) return;
+    if (!window.confirm(`Supprimer la catégorie « ${category.title} » et tous ses projets ?`)) return;
     setMessage('');
     setPending(true);
     try {
@@ -169,6 +245,55 @@ export default function AdminPage() {
     } finally {
       setPending(false);
       setUploadingId(null);
+    }
+  };
+
+  const createDraft = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending) return;
+    setMessage('');
+    setPending(true);
+    const form = event.currentTarget;
+    const body = new FormData(form);
+    try {
+      const response = await fetch('/api/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          categoryId: body.get('categoryId'),
+          title: body.get('title'),
+          folderUrl: body.get('folderUrl'),
+        }),
+      });
+      if (!response.ok) {
+        setMessage(await errorMessage(response));
+        return;
+      }
+      form.reset();
+      await loadCatalog();
+    } catch {
+      setMessage('Brouillon impossible.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const removeDraft = async (draft: Draft) => {
+    if (pending) return;
+    if (!window.confirm(`Supprimer le brouillon « ${draft.title} » ?`)) return;
+    setMessage('');
+    setPending(true);
+    try {
+      const response = await fetch(`/api/drafts/${draft.id}`, { method: 'DELETE' });
+      if (!response.ok) {
+        setMessage(await errorMessage(response));
+        return;
+      }
+      await loadCatalog();
+    } catch {
+      setMessage('Suppression impossible.');
+    } finally {
+      setPending(false);
     }
   };
 
@@ -222,14 +347,37 @@ export default function AdminPage() {
       <div className={styles.wrap}>
         <div className={styles.top}>
           <h1>Réalisations<span>.</span></h1>
-          <button className={styles.ghost} type="button" onClick={logout}>Sortir</button>
+          <button className={`${styles.ghost} ${styles.logout}`} type="button" onClick={logout}>Déconnexion</button>
+          <button
+            className={styles.menuButton}
+            type="button"
+            aria-label="Menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
         </div>
-        <p className={styles.hint}>Les changements apparaissent sur l’accueil après un refresh.</p>
+        {menuOpen && (
+          <div className={styles.menu}>
+            <button className={styles.ghost} type="button" onClick={logout}>Déconnexion</button>
+          </div>
+        )}
+        <p className={`${styles.help} `}>
+          Pour publier un projet, fais un <strong>brouillon</strong> : son nom, et le lien d’un fichier ou d’un dossier Drive public. Ensuite prévient moi et je m'occuperai de la mise en ligne. N'utilise pas le formulaire <strong>Ajouter un projet</strong>.
+        </p>
         {message && <p className={styles.error}>{message}</p>}
 
         <section className={styles.block}>
-          <h2>Nouvelle catégorie<span>.</span></h2>
-          <form className={styles.form} onSubmit={createCategory}>
+          <button className={styles.fold} type="button" aria-expanded={categoryOpen} onClick={() => setCategoryOpen((open) => !open)}>
+            <h2>Nouvelle catégorie</h2>
+            <span className={styles.foldMark} aria-hidden="true">
+              <Chevron direction={categoryOpen ? 'up' : 'down'} />
+            </span>
+          </button>
+          {categoryOpen && <form className={styles.form} style={{ marginTop: '2rem' }} onSubmit={createCategory}>
             <label>
               Nom
               <input name="title" required maxLength={80} placeholder="Documentaire" />
@@ -251,22 +399,44 @@ export default function AdminPage() {
               <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
             </label>
             <button type="submit" disabled={pending}>Créer la catégorie</button>
-          </form>
+          </form>}
         </section>
 
         <section className={styles.categoryList}>
           <h2>Catégories<span>.</span></h2>
           {categories.length === 0 && <p className={styles.hint}>Aucune catégorie.</p>}
-          {categories.map((category) => (
+          {categories.map((category, index) => {
+            const open = openIds.includes(category.id);
+            return (
             <article key={category.id} className={styles.category}>
-              <div className={styles.head}>
-                <div>
-                  <p className={styles.kicker}>Catégorie</p>
-                  <h3>{category.title}</h3>
-                  <p className={styles.hint}>{category.cardText}</p>
-                  <p className={styles.summary}>{category.description}</p>
+              <div className={styles.categoryBar}>
+                <div className={styles.moves}>
+                  <button className={styles.shift} type="button" aria-label="Monter" onClick={() => moveCategory(category, 'up')} disabled={pending || index === 0}>
+                    <MoveArrow direction="up" />
+                  </button>
+                  <button className={styles.shift} type="button" aria-label="Descendre" onClick={() => moveCategory(category, 'down')} disabled={pending || index === categories.length - 1}>
+                    <MoveArrow direction="down" />
+                  </button>
                 </div>
-                <Image className={styles.thumb} src={category.image} alt={category.title} width={120} height={72} />
+                <button
+                  className={styles.fold}
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpenIds((current) => (
+                    current.includes(category.id)
+                      ? current.filter((id) => id !== category.id)
+                      : [...current, category.id]
+                  ))}
+                >
+                  <Image className={styles.barThumb} src={category.image} alt="" width={72} height={44} />
+                  <h3>{category.title}</h3>
+                  <Chevron direction={open ? 'up' : 'down'} />
+                </button>
+              </div>
+              {open && <>
+              <div className={styles.details}>
+                <p className={styles.hint}>{category.cardText}</p>
+                <p className={styles.summary}>{category.description}</p>
               </div>
               {editingId === category.id ? (
                 <form className={styles.form} onSubmit={saveCategory}>
@@ -309,8 +479,8 @@ export default function AdminPage() {
                 </div>
               )}
               <div className={styles.films}>
-                <h4>Films déjà ajoutés</h4>
-                {category.projects.length === 0 && <p className={styles.hint}>Aucun film.</p>}
+                <h4>Projets déjà ajoutés</h4>
+                {category.projects.length === 0 && <p className={styles.hint}>Aucun projet.</p>}
                 {category.projects.map((film) => (
                   <div key={film.id} className={styles.film}>
                     <div>
@@ -323,11 +493,42 @@ export default function AdminPage() {
                   </div>
                 ))}
               </div>
+              <section className={styles.draftBox}>
+                <h4>Brouillon</h4>
+                <p className={styles.hint}>
+                  Colle le lien d’un fichier/dossier public, Google Drive, Dropbox ou autre.
+                </p>
+                {drafts.filter((draft) => draft.categoryId === category.id).map((draft) => (
+                  <div key={draft.id} className={styles.film}>
+                    <div>
+                      <strong>{draft.title}</strong>
+                      <p>
+                        <a href={draft.folderUrl} target="_blank" rel="noreferrer">Ouvrir le dossier</a>
+                      </p>
+                    </div>
+                    <button className={styles.danger} type="button" onClick={() => removeDraft(draft)} disabled={pending}>
+                      Supprimer
+                    </button>
+                  </div>
+                ))}
+                <form className={styles.form} style={{ marginTop: '0.5rem' }} onSubmit={createDraft}>
+                  <input type="hidden" name="categoryId" value={category.id} />
+                  <label>
+                    Nom du projet
+                    <input name="title" required maxLength={120} disabled={pending} />
+                  </label>
+                  <label>
+                    Lien du dossier
+                    <input name="folderUrl" type="url" required placeholder="https://" disabled={pending} />
+                  </label>
+                  <button type="submit" disabled={pending}>Laisser le brouillon</button>
+                </form>
+              </section>
               <form className={styles.filmForm} onSubmit={createFilm}>
-                <h4>Ajouter un film</h4>
+                <h4 style={{ marginBottom: '0.5rem' }}>Ajouter un projet</h4>
                 <input type="hidden" name="categoryId" value={category.id} />
                 <label>
-                  Nom du film
+                  Nom du projet
                   <input name="title" required maxLength={120} disabled={uploadingId === category.id} />
                 </label>
                 <label>
@@ -351,8 +552,10 @@ export default function AdminPage() {
                   {uploadingId === category.id ? 'Envoi en cours…' : 'Ajouter le film'}
                 </button>
               </form>
+              </>}
             </article>
-          ))}
+            );
+          })}
         </section>
       </div>
     </main>

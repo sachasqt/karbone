@@ -81,7 +81,14 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.6rem;
+}
+
+.moves {
+  display: flex;
+  flex: none;
+  gap: 0.35rem;
 }
 
 .page button,
@@ -93,6 +100,143 @@
   cursor: pointer;
   background: var(--color-neon);
   color: var(--color-black);
+}
+
+.page .menuButton {
+  display: none;
+  width: 2.7rem;
+  height: 2.7rem;
+  padding: 0;
+  border-radius: 0.7rem;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+
+.menuButton span {
+  display: block;
+  width: 1.1rem;
+  height: 2px;
+  background: var(--color-white);
+}
+
+.menu {
+  display: none;
+}
+
+.help {
+  color: var(--color-gray);
+  line-height: 1.45;
+}
+
+.page .fold {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0;
+  background: transparent;
+  color: var(--color-white);
+  text-align: left;
+}
+
+.fold h2,
+.categoryBar h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+}
+
+.categoryBar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.page .categoryBar .fold {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}
+
+.categoryBar h3 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.05rem;
+}
+
+.barThumb {
+  width: 4.5rem;
+  height: 2.75rem;
+  object-fit: cover;
+  border-radius: 0.45rem;
+  flex: none;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.foldMark {
+  display: flex;
+  color: var(--color-neon);
+}
+
+.icon {
+  display: block;
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.page .shift {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border-radius: 100%;
+  background: transparent;
+  color: var(--color-neon);
+  border: 1px solid rgba(239, 202, 255, 0.75);
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding: 1.25rem 1rem 3rem;
+  }
+
+  .top h1 {
+    font-size: 1.7rem;
+  }
+
+  .page .logout {
+    display: none;
+  }
+
+  .helpDesktop {
+    display: none;
+  }
+
+  .page .menuButton {
+    display: inline-flex;
+  }
+
+  .menu {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    background: var(--color-dark);
+    border-radius: 1rem;
+    padding: 1rem;
+  }
 }
 
 .page button:disabled,
@@ -185,6 +329,20 @@
   border: 1px dashed rgba(239, 202, 255, 0.55);
   border-radius: 0.9rem;
   background: rgba(239, 202, 255, 0.05);
+}
+
+.draftBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0.9rem;
+}
+
+.draftBox a {
+  color: var(--color-neon);
+  word-break: break-all;
 }
 
 .film {

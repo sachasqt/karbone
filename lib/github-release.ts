@@ -53,7 +53,14 @@ async function github(path: string, init?: RequestInit): Promise<Response> {
   })
 }
 
-type ReleaseFile = { id: number; name: string }
+type ReleaseFile = {
+  id: number
+  name: string
+  created_at?: string
+  browser_download_url?: string
+}
+
+const DRAFT_ASSET = /^karbone-drafts-[a-z0-9]+\.json$/
 
 // Les quatre films d'origine sont encore publiés sous l'ancien nom du dépôt.
 const RELEASE_DOWNLOAD =
@@ -125,16 +132,70 @@ export async function uploadReleaseAsset(file: File): Promise<string> {
   return body.browser_download_url
 }
 
+async function uploadBytes(release: number, name: string, bytes: Uint8Array, contentType: string): Promise<void> {
+  const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+  const response = await fetch(
+    `https://uploads.github.com/repos/${REPO}/releases/${release}/assets?name=${encodeURIComponent(name)}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token()}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": contentType,
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+      body: new Blob([copy]),
+    }
+  )
+  if (response.status === 401 || response.status === 403) throw new Error("Le jeton GitHub est refusé.")
+  if (!response.ok) throw new Error("GitHub n'a pas accepté le fichier.")
+}
+
+export async function readDraftAsset(): Promise<string | null> {
+  const release = await loadRelease()
+  if (!release) return null
+  const files = release.assets
+    .filter((asset) => DRAFT_ASSET.test(asset.name) && asset.browser_download_url)
+    .sort((left, right) => (right.created_at ?? "").localeCompare(left.created_at ?? ""))
+  const latest = files[0]
+  if (!latest?.browser_download_url) return null
+  const response = await fetch(latest.browser_download_url)
+  if (!response.ok) throw new Error("Impossible de lire les brouillons.")
+  return response.text()
+}
+
+async function deleteAsset(id: number): Promise<void> {
+  const response = await github(`/repos/${REPO}/releases/assets/${id}`, { method: "DELETE" })
+  if (response.status === 404 || response.ok) return
+  if (response.status === 401 || response.status === 403) throw new Error("Le jeton GitHub est refusé.")
+  throw new Error("GitHub n'a pas supprimé le fichier.")
+}
+
+export async function clearDraftAssets(): Promise<void> {
+  const release = await loadRelease()
+  if (!release) return
+  for (const asset of release.assets) {
+    if (!DRAFT_ASSET.test(asset.name)) continue
+    await deleteAsset(asset.id)
+  }
+}
+
+export async function writeDraftAsset(json: string): Promise<void> {
+  const release = await loadRelease()
+  if (!release) throw new Error("Release GitHub introuvable.")
+  const name = `karbone-drafts-${Date.now().toString(36)}.json`
+  await uploadBytes(release.id, name, new TextEncoder().encode(json), "application/json")
+  for (const asset of release.assets) {
+    if (!DRAFT_ASSET.test(asset.name)) continue
+    await deleteAsset(asset.id)
+  }
+}
+
 export async function deleteReleaseAsset(url: string): Promise<void> {
   const name = releaseAssetName(url)
   if (!name) return
   const release = await loadRelease()
   if (!release) return
   const matches = release.assets.filter((asset) => asset.name === name)
-  for (const asset of matches) {
-    const response = await github(`/repos/${REPO}/releases/assets/${asset.id}`, { method: "DELETE" })
-    if (response.status === 404) continue
-    if (response.status === 401 || response.status === 403) throw new Error("Le jeton GitHub est refusé.")
-    if (!response.ok) throw new Error("GitHub n'a pas supprimé la vidéo.")
-  }
+  for (const asset of matches) await deleteAsset(asset.id)
 }

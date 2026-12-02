@@ -191,40 +191,28 @@ export default function Projects() {
                           </div>
                         </div>
 
-                        {category.projects.length > 1 && (
-                          <div className={styles.projectPicker}>
-                            {category.projects.map((item) => (
-                              <button
-                                key={item.id}
-                                type="button"
-                                data-active={film?.id === item.id}
-                                onClick={() => chooseFilm(category.id, item.id)}
-                              >
-                                {item.title}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
                         {film ? (
                           <div className={styles.videoBox}>
                             {!playingStatus[category.id] && (
                               <button
                                 className={styles.playButtonOverlay}
                                 type="button"
+                                aria-label={`Lire ${film.title}`}
                                 onClick={() => videoRefs.current.get(category.id)?.play()}
                               >
-                                <i className="ph-fill ph-play"></i>
+                                <svg className={styles.playIcon} viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M8 6l12 6-12 6V6z" fill="currentColor" />
+                                </svg>
                               </button>
                             )}
                             <video
-                              key={film.id}
+                              key={`${film.id}-${film.poster}`}
                               ref={(element) => {
                                 if (element) videoRefs.current.set(category.id, element);
                                 else videoRefs.current.delete(category.id);
                               }}
                               controls
-                              poster={film.poster || category.image}
+                              poster={film.poster || undefined}
                               onPlay={() => setPlayingStatus((current) => ({ ...current, [category.id]: true }))}
                               onPause={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
                               onEnded={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
@@ -234,6 +222,29 @@ export default function Projects() {
                           </div>
                         ) : (
                           <p className={styles.emptyFilms}>Aucun film dans cette catégorie.</p>
+                        )}
+
+                        {category.projects.length > 0 && (
+                          <ul className={styles.filmStrip}>
+                            {category.projects.map((item) => (
+                              <li key={item.id}>
+                                <button
+                                  type="button"
+                                  className={styles.filmCard}
+                                  data-active={film?.id === item.id}
+                                  aria-current={film?.id === item.id ? 'true' : undefined}
+                                  onClick={() => chooseFilm(category.id, item.id)}
+                                >
+                                  <span className={styles.filmThumb}>
+                                    {item.poster ? (
+                                      <Image src={item.poster} alt="" width={304} height={171} />
+                                    ) : null}
+                                  </span>
+                                  <span className={styles.filmTitle}>{item.title}</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
                         )}
                       </div>
                     </div>

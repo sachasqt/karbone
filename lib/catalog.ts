@@ -63,6 +63,13 @@ export function isSafeId(id: string): boolean {
   return /^[a-z0-9-]+$/.test(id)
 }
 
+export function hasCategory(id: string): Promise<boolean> {
+  return locked(async () => {
+    const data = await readCatalog()
+    return data.categories.some((category) => category.id === id)
+  })
+}
+
 export function isHttpsUrl(value: string): boolean {
   try {
     return new URL(value).protocol === "https:"
@@ -220,6 +227,19 @@ export function videoToUnpublish(projectId: string): Promise<string | null> {
     if (!project) throw new Error("Film introuvable.")
     const shared = data.projects.some((item) => item.id !== projectId && item.video === project.video)
     return shared ? null : project.video
+  })
+}
+
+export function moveCategory(id: string, direction: "up" | "down"): Promise<void> {
+  return locked(async () => {
+    const data = await readCatalog()
+    const index = data.categories.findIndex((item) => item.id === id)
+    if (index < 0) throw new Error("Catégorie introuvable.")
+    const target = direction === "up" ? index - 1 : index + 1
+    if (target < 0 || target >= data.categories.length) return
+    const [category] = data.categories.splice(index, 1)
+    data.categories.splice(target, 0, category)
+    await writeCatalog(data)
   })
 }
 
