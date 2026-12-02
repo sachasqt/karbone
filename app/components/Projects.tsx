@@ -1,354 +1,257 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import styles from './Projects.module.css';
-import { StaticImageData } from 'next/image';
 import Image from 'next/image';
+import styles from './Projects.module.css';
 
-import corporate from '@/public/corpo.png';
-import pub from '@/public/pub.jpg';
-import event from '@/public/event.jpg';
-import clip from '@/public/clip.jpg';
-
-// Interface optionnelle pour la clarté, mais aide TS
-interface Project {
+type Film = {
   id: string;
-  cardId: string;
+  categoryId: string;
   title: string;
-  carouselTitle: React.ReactNode;
-  desc1: string;
-  desc2: string;
-  img: string | StaticImageData;
-  poster: string;
   video: string;
-}
+  poster: string;
+};
 
-const projects: Project[] = [
-  { 
-    id: 'slide-corporate', 
-    cardId: 'card-corporate', 
-    title: 'Corporate', 
-    carouselTitle: <>FILMS <br/> D'ENTREPRISE</>,
-    desc1: "Vous accompagner au mieux dans votre image de marque et votre communication.", 
-    desc2: "Le film institutionnel donne un visage humain à votre structure. Au-delà des chiffres et des slogans, il met en lumière vos valeurs, vos équipes et votre impact réel.", 
-    img: corporate,
-    poster: "/corpo.png",
-    video: "https://github.com/Achassqt/karbone/releases/download/v1.0/FILMTBM7_Master_Web.mp4",
-  },
-  { 
-    id: 'slide-pub', 
-    cardId: 'card-pub', 
-    title: 'PUB', 
-    carouselTitle: <>FILMS <br/> PUBLICITAIRES</>,
-    desc1: "Quelques secondes pour capter l’attention. Des images pour rester en tête.", 
-    desc2: "Concept fort, réalisation soignée, rythme précis : notre objectif est simple transformer un message en impact.", 
-    img: pub,
-    poster: "/pub.jpg",
-    video: "https://github.com/Achassqt/karbone/releases/download/v1.0/SALOMON_PUB_V7.mov",
-  },
-  { 
-    id: 'slide-event', 
-    cardId: 'card-event', 
-    title: 'événementiel', 
-    carouselTitle: <>FILMS <br/> ÉVÉNEMENTIELS</>,
-    desc1: "Un instant capturé, une mémoire partagée.", 
-    desc2: "La magie de l’instant présent, immortalisée. Capturant l’énergie, les émotions et les moments forts pour offrir un souvenir inoubliable à vos participants et à votre audience.", 
-    img: event,
-    poster: "/event.jpg",
-    video: "https://github.com/Achassqt/karbone/releases/download/v1.0/Battle.reborn.noir.et.blanc.16-9.mov",
-  },
-  { 
-    id: 'slide-clip', 
-    cardId: 'card-clip', 
-    title: 'Clip', 
-    carouselTitle: "CLIP",
-    desc1: "Une chanson s’écoute. Un clip se ressent.", 
-    desc2: "Le clip, c’est la rencontre entre le son et l’image, entre le rythme et l’émotion. Nous créons des univers visuels qui prolongent la musique, lui donnent un visage, une texture, une mémoire.", 
-    img: clip,
-    poster: "/clip.jpg",
-    video: "https://github.com/Achassqt/karbone/releases/download/v1.0/CLIP_4THESUN_COMPRESS.mp4",
-  },
-];
+type Category = {
+  id: string;
+  title: string;
+  cardText: string;
+  slideTitle: string;
+  description: string;
+  image: string;
+  projects: Film[];
+};
 
 export default function Projects() {
-  const [activeCard, setActiveCard] = useState<string>('card-corporate');
-
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [activeCard, setActiveCard] = useState('');
+  const [selectedByCategory, setSelectedByCategory] = useState<Record<string, string>>({});
   const [playingStatus, setPlayingStatus] = useState<Record<string, boolean>>({});
 
   const activeCardRef = useRef(activeCard);
-  const isUserInteracting = useRef<boolean>(false);
-  const isVideoPlaying = useRef<boolean>(false);
-
   const carouselRef = useRef<HTMLDivElement>(null);
-  const autoScrollInterval = useRef<NodeJS.Timeout | null>(null);
-  const restartTimeout = useRef<NodeJS.Timeout | null>(null);
-
   const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
 
   useEffect(() => {
-    activeCardRef.current = activeCard;
+    let cancelled = false;
+    fetch('/api/catalog', { cache: 'no-store' })
+      .then((response) => {
+        if (!response.ok) throw new Error('Catalogue indisponible.');
+        return response.json() as Promise<{ categories: Category[] }>;
+      })
+      .then((data) => {
+        if (!cancelled) setCategories(data.categories ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('Les réalisations ne se chargent pas.');
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    projects.forEach(proj => {
-      // Si ce projet n'est PAS celui affiché actuellement
-      if (proj.cardId !== activeCard) {
-        const videoEl = videoRefs.current.get(proj.id);
-        // Si la vidéo existe et n'est pas déjà en pause, on la stop
-        if (videoEl && !videoEl.paused) {
-          videoEl.pause();
-          // Note : L'événement 'onPause' sur la balise vidéo se déclenchera 
-          // et mettra isVideoPlaying.current à false automatiquement.
-        }
-      }
+  const visibleCard =
+    categories.some((category) => `card-${category.id}` === activeCard)
+      ? activeCard
+      : categories[0]
+        ? `card-${categories[0].id}`
+        : '';
+
+  useEffect(() => {
+    activeCardRef.current = visibleCard;
+    const activeId = visibleCard.replace(/^card-/, '');
+    videoRefs.current.forEach((video, categoryId) => {
+      if (categoryId !== activeId && !video.paused) video.pause();
     });
-  }, [activeCard]);
+  }, [visibleCard, selectedByCategory]);
 
-  const handlePlayVideo = (id: string) => {
-    const video = videoRefs.current.get(id);
-    if (video) {
-      video.play();
-    }
+  const selectedFilm = (category: Category): Film | undefined => {
+    const chosen = selectedByCategory[category.id];
+    return category.projects.find((film) => film.id === chosen) ?? category.projects[0];
   };
 
-  // Au clic sur une card : faire défiler le carousel jusqu'à la slide correspondante
-  const scrollToSlide = (slideId: string, cardId: string) => {
-    // stopAutoScroll();
-    const element = document.getElementById(slideId);
+  const scrollToSlide = (categoryId: string) => {
+    const element = document.getElementById(categoryId);
     const container = carouselRef.current;
-
-    // // Vérification que carouselRef.current et element existent
-    // if (element) {
-    //   element.scrollIntoView({
-    //     behavior: 'smooth',
-    //     // block: 'center', // Aligne le slide au centre vertical de l'écran
-    //     inline: 'center' // Aligne le slide au centre horizontal du carousel
-    //   });
-      
-    //   setActiveCard(cardId);
-    // }
-
     if (!element || !container) return;
-
-    const containerWidth = container.clientWidth;
-    const slideWidth = element.offsetWidth;
-    const targetScrollLeft =
-      element.offsetLeft - (containerWidth - slideWidth) / 2;
-
+    const targetScrollLeft = element.offsetLeft - (container.clientWidth - element.offsetWidth) / 2;
     container.scrollTo({
       left: Math.max(0, targetScrollLeft),
-      behavior: 'smooth'
+      behavior: 'smooth',
     });
-
-    // setActiveCard(cardId);
-  };
-
-  const startAutoScroll = () => {
-    if (autoScrollInterval.current) return;
-
-    autoScrollInterval.current = setInterval(() => {
-      if (isUserInteracting.current || isVideoPlaying.current) return;
-      
-      let currentIndex = projects.findIndex(p => p.cardId === activeCardRef.current);
-      if (currentIndex === -1) currentIndex = 0;
-      
-      const nextIndex = (currentIndex + 1) % projects.length;
-      const nextProject = projects[nextIndex];
-      const element = document.getElementById(nextProject.id);
-      
-      if (carouselRef.current && element) {
-        // Si on revient au début (nextIndex === 0), on scroll INSTANTANÉMENT ('auto')
-        // Sinon on scroll doucement ('smooth')
-        const scrollBehavior = nextIndex === 0 ? 'auto' : 'smooth';
-
-        carouselRef.current.scrollTo({
-          left: element.offsetLeft,
-          behavior: scrollBehavior
-        });
-      }
-    }, 6000);
-  };
-
-  const stopAutoScroll = () => {
-    isUserInteracting.current = true;
-    if (autoScrollInterval.current) {
-      clearInterval(autoScrollInterval.current);
-      autoScrollInterval.current = null;
-    }
-
-    if (restartTimeout.current) {
-      clearTimeout(restartTimeout.current);
-      restartTimeout.current = null;
-    }
-    
-    // Redémarrage automatique après 15s d'inactivité
-    restartTimeout.current = setTimeout(() => {
-      isUserInteracting.current = false;
-      // startAutoScroll();
-    }, 15000);
   };
 
   useEffect(() => {
     const currentCarousel = carouselRef.current;
-    const options = { root: currentCarousel, threshold: 0.5 };
-    
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          const project = projects.find(p => p.id === entry.target.id);
-          if (project) setActiveCard(project.cardId);
-        }
-      });
-    }, options);
-
-    projects.forEach(p => {
-      const el = document.getElementById(p.id);
-      if (el) observer.observe(el);
+    if (!currentCarousel || categories.length === 0) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const category = categories.find((item) => item.id === entry.target.id);
+          if (category) setActiveCard(`card-${category.id}`);
+        });
+      },
+      { root: currentCarousel, threshold: 0.5 }
+    );
+    categories.forEach((category) => {
+      const element = document.getElementById(category.id);
+      if (element) observer.observe(element);
     });
-
-    // startAutoScroll();
-
-    return () => {
-      if (autoScrollInterval.current) clearInterval(autoScrollInterval.current);
-      if (restartTimeout.current) clearTimeout(restartTimeout.current);
-      observer.disconnect();
-    };
-  }, []); 
+    return () => observer.disconnect();
+  }, [categories]);
 
   const handleNavigation = (direction: 'prev' | 'next') => {
-    const currentIndex = projects.findIndex(p => p.cardId === activeCard);
-    // Si l'index n'est pas trouvé, on prend le premier
+    const currentIndex = categories.findIndex((category) => `card-${category.id}` === activeCardRef.current);
     const safeIndex = currentIndex === -1 ? 0 : currentIndex;
-    let nextIndex;
+    const nextIndex =
+      direction === 'next'
+        ? (safeIndex + 1) % categories.length
+        : (safeIndex - 1 + categories.length) % categories.length;
+    scrollToSlide(categories[nextIndex].id);
+  };
 
-    if (direction === 'next') {
-      nextIndex = (safeIndex + 1) % projects.length;
-    } else {
-      // Modulo pour gérer le retour en arrière depuis le premier élément
-      nextIndex = (safeIndex - 1 + projects.length) % projects.length;
-    }
-
-    const targetProject = projects[nextIndex];
-    scrollToSlide(targetProject.id, targetProject.cardId);
+  const chooseFilm = (categoryId: string, filmId: string) => {
+    setSelectedByCategory((current) => ({ ...current, [categoryId]: filmId }));
+    setPlayingStatus((current) => ({ ...current, [categoryId]: false }));
   };
 
   return (
     <section id="realisations" className={styles.section}>
       <div className={styles.containerCustom}>
-        
-        {/* Header */}
         <div className={styles.header}>
           <h2>RÉALISATIONS<span>.</span></h2>
         </div>
 
-        {/* Navigation Cards */}
-        <div className={styles.cardsGridContainer}>
-          <div className={styles.cardsGrid}>
-            {projects.map((proj) => (
-              <div 
-                key={proj.cardId}
-                id={proj.cardId}
-                className={`${styles.card} ${activeCard === proj.cardId ? styles.active : ''}`}
-                onClick={() => scrollToSlide(proj.id, proj.cardId)}
+        {!ready && <p className={styles.emptyFilms}>Chargement…</p>}
+        {loadError && <p className={styles.emptyFilms}>{loadError}</p>}
+        {ready && !loadError && categories.length === 0 && (
+          <p className={styles.emptyFilms}>Aucune réalisation pour le moment.</p>
+        )}
+
+        {categories.length > 0 && (
+          <>
+            <div className={styles.cardsGridContainer}>
+              <div className={styles.cardsGrid}>
+                {categories.map((category) => (
+                  <div
+                    key={category.id}
+                    id={`card-${category.id}`}
+                    className={`${styles.card} ${visibleCard === `card-${category.id}` ? styles.active : ''}`}
+                    onClick={() => scrollToSlide(category.id)}
+                  >
+                    <div className={styles.cardImgContainer}>
+                      <div className={styles.cardArrow}>
+                        <i className="ph ph-arrow-up-right"></i>
+                      </div>
+                      <Image src={category.image} alt={category.title} fill sizes="280px" />
+                    </div>
+                    <h3>{category.title}</h3>
+                    <p>{category.cardText}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className={styles.carouselWrapper}>
+              <button
+                className={`${styles.navButton} ${styles.navPrev}`}
+                onClick={() => handleNavigation('prev')}
+                aria-label="Précédent"
+                type="button"
               >
-                <div className={styles.cardImgContainer}>
-                  <div className={styles.cardArrow}>
-                      <i className="ph ph-arrow-up-right"></i>
-                  </div>
-                  <Image src={proj.img} alt={proj.title} />
-                </div>
-                <h3>{proj.title}</h3>
-                <p>{proj.desc1}</p>
-              </div>
-            ))}
-          </div>
-        </div>
+                <i className="ph-bold ph-caret-left"></i>
+              </button>
 
-        <div className={styles.carouselWrapper}>
+              <div ref={carouselRef} className={`no-scrollbar ${styles.carousel}`}>
+                {categories.map((category) => {
+                  const film = selectedFilm(category);
+                  return (
+                    <div key={category.id} id={category.id} className={styles.slide}>
+                      <div className={styles.slideContent}>
+                        <div className={styles.textRow}>
+                          <div className={styles.colDesc}>
+                            <p className={styles.tagline}>{category.cardText}</p>
+                            <p className={styles.desc}>{category.description}</p>
+                          </div>
+                          <div className={styles.colTitle}>
+                            <h3>
+                              {category.slideTitle.split('\n').map((line, index) => (
+                                <span key={`${category.id}-${index}`}>
+                                  {index > 0 && <br />}
+                                  {line}
+                                </span>
+                              ))}
+                            </h3>
+                          </div>
+                        </div>
 
-          <button 
-            className={`${styles.navButton} ${styles.navPrev}`} 
-            onClick={() => handleNavigation('prev')}
-            aria-label="Précédent"
-          >
-            <i className="ph-bold ph-caret-left"></i>
-          </button>
+                        {category.projects.length > 1 && (
+                          <div className={styles.projectPicker}>
+                            {category.projects.map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                data-active={film?.id === item.id}
+                                onClick={() => chooseFilm(category.id, item.id)}
+                              >
+                                {item.title}
+                              </button>
+                            ))}
+                          </div>
+                        )}
 
-          {/* Carousel */}
-          <div 
-            id="carousel-container" 
-            ref={carouselRef} 
-            className={`no-scrollbar ${styles.carousel}`}
-            // onWheel={() => setActiveCard("")}
-            // onTouchStart={() => setActiveCard("")}
-            // onMouseDown={() => setActiveCard("")}
-          > 
-            {projects.map((proj) => (
-              <div key={proj.id} id={proj.id} className={styles.slide}>
-                <div className={styles.slideContent}>
-                  <div className={styles.textRow}>
-                    
-                    {/* Colonne Description */}
-                    <div className={styles.colDesc}>
-                      <p className={styles.tagline}>{proj.desc1}</p>
-                      <p className={styles.desc}>{proj.desc2}</p>
+                        {film ? (
+                          <div className={styles.videoBox}>
+                            {!playingStatus[category.id] && (
+                              <button
+                                className={styles.playButtonOverlay}
+                                type="button"
+                                onClick={() => videoRefs.current.get(category.id)?.play()}
+                              >
+                                <i className="ph-fill ph-play"></i>
+                              </button>
+                            )}
+                            <video
+                              key={film.id}
+                              ref={(element) => {
+                                if (element) videoRefs.current.set(category.id, element);
+                                else videoRefs.current.delete(category.id);
+                              }}
+                              controls
+                              poster={film.poster || category.image}
+                              onPlay={() => setPlayingStatus((current) => ({ ...current, [category.id]: true }))}
+                              onPause={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
+                              onEnded={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
+                            >
+                              <source src={film.video} type={film.video.split("?")[0].toLowerCase().endsWith(".webm") ? "video/webm" : "video/mp4"} />
+                            </video>
+                          </div>
+                        ) : (
+                          <p className={styles.emptyFilms}>Aucun film dans cette catégorie.</p>
+                        )}
+                      </div>
                     </div>
-                    
-                    {/* Colonne Titre */}
-                    <div className={styles.colTitle}>
-                      <h3>
-                        {proj.carouselTitle}
-                      </h3>
-                    </div>
-
-                  </div>
-
-                  {/* Video Box */}
-                  <div className={styles.videoBox}>
-                    {!playingStatus[proj.id] && (
-                      <button 
-                        className={styles.playButtonOverlay} 
-                        onClick={() => handlePlayVideo(proj.id)}
-                      >
-                        <i className="ph-fill ph-play" style={{ marginLeft: "-2px" }}></i>
-                      </button>
-                    )}
-
-                    <video 
-                      ref={(el) => {
-                        if (el) videoRefs.current.set(proj.id, el);
-                        else videoRefs.current.delete(proj.id);
-                      }}
-                      controls 
-                      onPlay={() => { 
-                        isVideoPlaying.current = true;
-                        setPlayingStatus(prev => ({ ...prev, [proj.id]: true }));
-                      }}
-                      onPause={() => { 
-                        isVideoPlaying.current = false;
-                        setPlayingStatus(prev => ({ ...prev, [proj.id]: false }));
-                      }}
-                      onEnded={() => { 
-                        isVideoPlaying.current = false;
-                        setPlayingStatus(prev => ({ ...prev, [proj.id]: false }));
-                      }}
-                      poster={proj.poster}
-                    >
-                      <source src={proj.video} type="video/mp4" />
-                    </video>
-                  </div>
-                </div>
+                  );
+                })}
               </div>
-            ))}
-          </div>
 
-          <button 
-            className={`${styles.navButton} ${styles.navNext}`} 
-            onClick={() => handleNavigation('next')}
-            aria-label="Suivant"
-          >
-            <i className="ph-bold ph-caret-right"></i>
-          </button>
-
-        </div>
+              <button
+                className={`${styles.navButton} ${styles.navNext}`}
+                onClick={() => handleNavigation('next')}
+                aria-label="Suivant"
+                type="button"
+              >
+                <i className="ph-bold ph-caret-right"></i>
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );

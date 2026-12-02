@@ -1,0 +1,280 @@
+import { randomBytes } from "node:crypto"
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises"
+import path from "node:path"
+
+export type Category = {
+  id: string
+  title: string
+  cardText: string
+  slideTitle: string
+  description: string
+  image: string
+}
+
+export type Project = {
+  id: string
+  categoryId: string
+  title: string
+  video: string
+  poster: string
+}
+
+export type Catalog = {
+  categories: Category[]
+  projects: Project[]
+}
+
+export type PublicCategory = Category & { projects: Project[] }
+
+const FILE = path.join(process.cwd(), "data", "catalog.json")
+const UPLOADS = path.join(process.cwd(), "public", "uploads")
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+
+const IMAGE_EXT: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+}
+
+let queue: Promise<unknown> = Promise.resolve()
+
+function locked<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn)
+  queue = run.then(
+    () => undefined,
+    () => undefined
+  )
+  return run
+}
+
+function slugId(label: string): string {
+  const base = label
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40)
+  return `${base || "item"}-${randomBytes(2).toString("hex")}`
+}
+
+export function isSafeId(id: string): boolean {
+  return /^[a-z0-9-]+$/.test(id)
+}
+
+export function isHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
+async function readCatalog(): Promise<Catalog> {
+  const raw = await readFile(FILE, "utf8")
+  const parsed = JSON.parse(raw) as Catalog
+  return {
+    categories: Array.isArray(parsed.categories) ? parsed.categories : [],
+    projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+  }
+}
+
+async function writeCatalog(data: Catalog): Promise<void> {
+  const tmp = `${FILE}.${process.pid}.tmp`
+  await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`)
+  await rename(tmp, FILE)
+}
+
+export async function getPublicCatalog(): Promise<PublicCategory[]> {
+  const data = await readCatalog()
+  return data.categories.map((category) => ({
+    ...category,
+    projects: data.projects.filter((project) => project.categoryId === category.id),
+  }))
+}
+
+function managedFile(publicPath: string): string | null {
+  if (!publicPath.startsWith("/uploads/")) return null
+  const full = path.resolve(process.cwd(), "public", publicPath.slice(1))
+  const root = path.resolve(UPLOADS)
+  if (!full.startsWith(`${root}${path.sep}`)) return null
+  return full
+}
+
+async function removeManagedIfUnused(data: Catalog, publicPath: string): Promise<void> {
+  if (!publicPath.startsWith("/uploads/")) return
+  const used =
+    data.categories.some((category) => category.image === publicPath) ||
+    data.projects.some((project) => project.poster === publicPath)
+  if (used) return
+  const file = managedFile(publicPath)
+  if (!file) return
+  await unlink(file).catch(() => undefined)
+}
+
+export async function saveImage(file: File): Promise<string> {
+  if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
+    throw new Error("L’image doit faire entre 1 octet et 8 Mo.")
+  }
+  const extFromType = IMAGE_EXT[file.type]
+  const nameExt = file.name.split(".").pop()?.toLowerCase()
+  const extFromName = nameExt === "jpeg" ? "jpg" : nameExt
+  const ext = extFromType || (extFromName && ["jpg", "png", "webp"].includes(extFromName) ? extFromName : "")
+  if (!ext) throw new Error("Image acceptée : jpg, png ou webp.")
+  await mkdir(UPLOADS, { recursive: true })
+  const filename = `${Date.now()}-${randomBytes(4).toString("hex")}.${ext}`
+  const full = path.join(UPLOADS, filename)
+  const bytes = Buffer.from(await file.arrayBuffer())
+  await writeFile(full, bytes)
+  return `/uploads/${filename}`
+}
+
+export async function removeImage(publicPath: string): Promise<void> {
+  const file = managedFile(publicPath)
+  if (!file) return
+  await unlink(file).catch(() => undefined)
+}
+
+type NewCategory = {
+  title: string
+  cardText: string
+  slideTitle: string
+  description: string
+  image: string
+}
+
+export function addCategory(input: NewCategory): Promise<Category> {
+  return locked(async () => {
+    const data = await readCatalog()
+    const category: Category = {
+      id: slugId(input.title),
+      title: input.title.trim(),
+      cardText: input.cardText.trim(),
+      slideTitle: (input.slideTitle.trim() || input.title.trim()).slice(0, 80),
+      description: input.description.trim(),
+      image: input.image,
+    }
+    if (!category.title || !category.cardText || !category.description) {
+      throw new Error("Le nom, le texte de carte et la description sont obligatoires.")
+    }
+    data.categories.push(category)
+    await writeCatalog(data)
+    return category
+  })
+}
+
+type CategoryUpdate = {
+  title: string
+  cardText: string
+  slideTitle: string
+  description: string
+  image?: string
+}
+
+export function updateCategory(id: string, input: CategoryUpdate): Promise<Category> {
+  return locked(async () => {
+    const data = await readCatalog()
+    const category = data.categories.find((item) => item.id === id)
+    if (!category) throw new Error("Catégorie introuvable.")
+    // L'identifiant ne change pas : les films restent rattachés à la catégorie.
+    const previousImage = category.image
+    const title = input.title.trim()
+    category.title = title
+    category.cardText = input.cardText.trim()
+    category.slideTitle = (input.slideTitle.trim() || title).slice(0, 80)
+    category.description = input.description.trim()
+    if (input.image) category.image = input.image
+    if (!category.title || !category.cardText || !category.description) {
+      throw new Error("Le nom, le texte de carte et la description sont obligatoires.")
+    }
+    await writeCatalog(data)
+    if (input.image && input.image !== previousImage) {
+      await removeManagedIfUnused(data, previousImage)
+    }
+    return category
+  })
+}
+
+export function videosToUnpublish(categoryId: string): Promise<string[]> {
+  return locked(async () => {
+    const data = await readCatalog()
+    if (!data.categories.some((item) => item.id === categoryId)) {
+      throw new Error("Catégorie introuvable.")
+    }
+    const removing = data.projects.filter((project) => project.categoryId === categoryId)
+    const kept = data.projects.filter((project) => project.categoryId !== categoryId)
+    const urls = new Set<string>()
+    for (const project of removing) {
+      if (kept.some((item) => item.video === project.video)) continue
+      urls.add(project.video)
+    }
+    return [...urls]
+  })
+}
+
+export function videoToUnpublish(projectId: string): Promise<string | null> {
+  return locked(async () => {
+    const data = await readCatalog()
+    const project = data.projects.find((item) => item.id === projectId)
+    if (!project) throw new Error("Film introuvable.")
+    const shared = data.projects.some((item) => item.id !== projectId && item.video === project.video)
+    return shared ? null : project.video
+  })
+}
+
+export function removeCategory(id: string): Promise<void> {
+  return locked(async () => {
+    const data = await readCatalog()
+    const category = data.categories.find((item) => item.id === id)
+    if (!category) throw new Error("Catégorie introuvable.")
+    const removedProjects = data.projects.filter((project) => project.categoryId === id)
+    data.categories = data.categories.filter((item) => item.id !== id)
+    data.projects = data.projects.filter((project) => project.categoryId !== id)
+    await writeCatalog(data)
+    await removeManagedIfUnused(data, category.image)
+    for (const project of removedProjects) {
+      await removeManagedIfUnused(data, project.poster)
+    }
+  })
+}
+
+type NewProject = {
+  categoryId: string
+  title: string
+  video: string
+  poster: string
+}
+
+export function addProject(input: NewProject): Promise<Project> {
+  return locked(async () => {
+    const data = await readCatalog()
+    if (!data.categories.some((category) => category.id === input.categoryId)) {
+      throw new Error("Choisis une catégorie.")
+    }
+    const title = input.title.trim()
+    if (!title) throw new Error("Le nom du film est obligatoire.")
+    if (!isHttpsUrl(input.video.trim())) throw new Error("Le lien vidéo doit commencer par https://.")
+    const project: Project = {
+      id: slugId(title),
+      categoryId: input.categoryId,
+      title,
+      video: input.video.trim(),
+      poster: input.poster,
+    }
+    data.projects.push(project)
+    await writeCatalog(data)
+    return project
+  })
+}
+
+export function removeProject(id: string): Promise<void> {
+  return locked(async () => {
+    const data = await readCatalog()
+    const project = data.projects.find((item) => item.id === id)
+    if (!project) throw new Error("Film introuvable.")
+    data.projects = data.projects.filter((item) => item.id !== id)
+    await writeCatalog(data)
+    await removeManagedIfUnused(data, project.poster)
+  })
+}

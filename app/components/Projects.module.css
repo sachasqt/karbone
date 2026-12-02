@@ -43,7 +43,7 @@
   gap: 1rem;
 }
 /* @media (min-width: 768px) { .cardsGrid { grid-template-columns: repeat(2, 1fr); } } */
-@media (min-width: 768px) { .cardsGridContainer { overflow-x: visible; margin-bottom: 1.5rem; padding: 0 20px; } .cardsGrid { display: grid; gap: 1.5rem; grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 768px) { .cardsGridContainer { overflow-x: visible; margin-bottom: 1.5rem; padding: 0 20px; } .cardsGrid { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
 
 .card {
   cursor: pointer;
@@ -311,4 +311,31 @@
   }
   .navPrev { left: 10px; }
   .navNext { right: 10px; }
+}
+
+.projectPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.projectPicker button {
+  background: transparent;
+  color: var(--color-white);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  font-family: var(--font-display);
+  cursor: pointer;
+}
+
+.projectPicker button[data-active="true"] {
+  background: var(--color-neon);
+  color: var(--color-black);
+  border-color: var(--color-neon);
+}
+
+.emptyFilms {
+  color: var(--color-gray);
+  padding: 0 20px 2rem;
 }

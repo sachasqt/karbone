@@ -1,0 +1,66 @@
+{
+  "categories": [
+    {
+      "id": "corporate",
+      "title": "Corporate",
+      "cardText": "Vous accompagner au mieux dans votre image de marque et votre communication.",
+      "slideTitle": "FILMS\r\nD'ENTREPRISE",
+      "description": "Le film institutionnel donne un visage humain à votre structure. Au-delà des chiffres et des slogans, il met en lumière vos valeurs, vos équipes et votre impact réel.",
+      "image": "/corpo.png"
+    },
+    {
+      "id": "pub",
+      "title": "PUB",
+      "cardText": "Quelques secondes pour capter l’attention. Des images pour rester en tête.",
+      "slideTitle": "FILMS\nPUBLICITAIRES",
+      "description": "Concept fort, réalisation soignée, rythme précis : notre objectif est simple transformer un message en impact.",
+      "image": "/pub.jpg"
+    },
+    {
+      "id": "evenementiel",
+      "title": "événementiel",
+      "cardText": "Un instant capturé, une mémoire partagée.",
+      "slideTitle": "FILMS\nÉVÉNEMENTIELS",
+      "description": "La magie de l’instant présent, immortalisée. Capturant l’énergie, les émotions et les moments forts pour offrir un souvenir inoubliable à vos participants et à votre audience.",
+      "image": "/event.jpg"
+    },
+    {
+      "id": "clip",
+      "title": "Clip",
+      "cardText": "Une chanson s’écoute. Un clip se ressent.",
+      "slideTitle": "CLIP",
+      "description": "Le clip, c’est la rencontre entre le son et l’image, entre le rythme et l’émotion. Nous créons des univers visuels qui prolongent la musique, lui donnent un visage, une texture, une mémoire.",
+      "image": "/clip.jpg"
+    }
+  ],
+  "projects": [
+    {
+      "id": "corporate-tbm",
+      "categoryId": "corporate",
+      "title": "TBM",
+      "video": "https://github.com/Achassqt/karbone/releases/download/v1.0/FILMTBM7_Master_Web.mp4",
+      "poster": "/corpo.png"
+    },
+    {
+      "id": "pub-salomon",
+      "categoryId": "pub",
+      "title": "Salomon",
+      "video": "https://github.com/Achassqt/karbone/releases/download/v1.0/SALOMON_PUB_V7.mov",
+      "poster": "/pub.jpg"
+    },
+    {
+      "id": "evenementiel-battle",
+      "categoryId": "evenementiel",
+      "title": "Battle Reborn",
+      "video": "https://github.com/Achassqt/karbone/releases/download/v1.0/Battle.reborn.noir.et.blanc.16-9.mov",
+      "poster": "/event.jpg"
+    },
+    {
+      "id": "clip-4thesun",
+      "categoryId": "clip",
+      "title": "4 The Sun",
+      "video": "https://github.com/Achassqt/karbone/releases/download/v1.0/CLIP_4THESUN_COMPRESS.mp4",
+      "poster": "/clip.jpg"
+    }
+  ]
+}

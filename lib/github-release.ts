@@ -1,0 +1,140 @@
+import { readFileSync } from "node:fs"
+
+const REPO = "sachasqt/karbone"
+const TAG = "v1.0"
+const MAX_BYTES = 250 * 1024 * 1024
+
+const VIDEO_EXT: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+}
+
+function token(): string {
+  if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN
+  const file = process.env.GITHUB_TOKEN_FILE
+  if (file) {
+    try {
+      const value = readFileSync(file, "utf8").trim()
+      if (value) return value
+    } catch {
+      // Le fichier indiqué n'est pas lisible.
+    }
+  }
+  throw new Error("Le serveur local n'a pas de jeton GitHub. Colle le lien de la release en attendant.")
+}
+
+function assetName(file: File): string {
+  const original = file.name.split(/[/\\]/).pop() ?? ""
+  const extFromType = VIDEO_EXT[file.type]
+  const extFromName = original.split(".").pop()?.toLowerCase()
+  const ext = extFromType || (extFromName && ["mp4", "webm", "mov"].includes(extFromName) ? extFromName : "")
+  if (!ext) throw new Error("Vidéo acceptée : mp4, webm ou mov.")
+  const base = original
+    .replace(/\.[^.]+$/, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60)
+  const stamp = Date.now().toString(36)
+  return `${base || "film"}-${stamp}.${ext}`
+}
+
+async function github(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token()}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(init?.headers ?? {}),
+    },
+  })
+}
+
+type ReleaseFile = { id: number; name: string }
+
+// Les quatre films d'origine sont encore publiés sous l'ancien nom du dépôt.
+const RELEASE_DOWNLOAD =
+  /^https:\/\/github\.com\/(?:sachasqt|achassqt)\/karbone\/releases\/download\/v1\.0\/([^/?#]+)\/?$/i
+
+export function releaseAssetName(url: string): string | null {
+  const match = url.trim().match(RELEASE_DOWNLOAD)
+  if (!match) return null
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return null
+  }
+}
+
+async function loadRelease(): Promise<{ id: number; assets: ReleaseFile[] } | null> {
+  const existing = await github(`/repos/${REPO}/releases/tags/${TAG}`)
+  if (existing.status === 404) return null
+  if (existing.status === 401 || existing.status === 403) throw new Error("Le jeton GitHub est refusé.")
+  if (!existing.ok) throw new Error("Impossible de lire la release GitHub.")
+  const body = (await existing.json()) as { id?: number; assets?: ReleaseFile[] }
+  if (!body.id) throw new Error("Release GitHub introuvable.")
+  return { id: body.id, assets: body.assets ?? [] }
+}
+
+async function releaseId(): Promise<number> {
+  const existing = await loadRelease()
+  if (existing) return existing.id
+  const created = await github(`/repos/${REPO}/releases`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      tag_name: TAG,
+      name: "Films",
+      draft: false,
+      prerelease: false,
+    }),
+  })
+  if (created.status === 401) throw new Error("Le jeton GitHub est refusé.")
+  if (!created.ok) throw new Error("Ce jeton ne peut pas publier sur sachasqt/karbone.")
+  const body = (await created.json()) as { id?: number }
+  if (!body.id) throw new Error("GitHub n'a pas créé la release.")
+  return body.id
+}
+
+export async function uploadReleaseAsset(file: File): Promise<string> {
+  if (file.size <= 0 || file.size > MAX_BYTES) {
+    throw new Error("Fichier trop lourd pour l'envoi depuis l'admin (250 Mo). Colle le lien de la release.")
+  }
+  const name = assetName(file)
+  const id = await releaseId()
+  const response = await fetch(
+    `https://uploads.github.com/repos/${REPO}/releases/${id}/assets?name=${encodeURIComponent(name)}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token()}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": file.type || "application/octet-stream",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+      body: file,
+    }
+  )
+  if (response.status === 401) throw new Error("Le jeton GitHub est refusé.")
+  if (!response.ok) throw new Error("GitHub n'a pas accepté la vidéo.")
+  const body = (await response.json()) as { browser_download_url?: string }
+  if (!body.browser_download_url) throw new Error("GitHub n'a pas renvoyé le lien.")
+  return body.browser_download_url
+}
+
+export async function deleteReleaseAsset(url: string): Promise<void> {
+  const name = releaseAssetName(url)
+  if (!name) return
+  const release = await loadRelease()
+  if (!release) return
+  const matches = release.assets.filter((asset) => asset.name === name)
+  for (const asset of matches) {
+    const response = await github(`/repos/${REPO}/releases/assets/${asset.id}`, { method: "DELETE" })
+    if (response.status === 404) continue
+    if (response.status === 401 || response.status === 403) throw new Error("Le jeton GitHub est refusé.")
+    if (!response.ok) throw new Error("GitHub n'a pas supprimé la vidéo.")
+  }
+}
