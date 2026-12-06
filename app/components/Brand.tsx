@@ -1,11 +1,12 @@
+'use client';
+
 import styles from './Brand.module.css';
 import Image from 'next/image';
-
-import image1 from '@/public/img1.jpg';
-import image2 from '@/public/ysl.jpg';
-import image3 from '@/public/img3.jpg';
+import { useSiteAssets } from '@/app/hooks/useSiteAssets';
 
 export default function Brand() {
+  const { siteAssets } = useSiteAssets();
+
   return (
     <section id="marque" className={styles.section}>
       <div className="container">
@@ -37,13 +38,13 @@ export default function Brand() {
 
         <div className={styles.gridImages}>
            <div className={styles.imgWrapper}>
-              <Image src={image1} alt="illu_brand_1" />
+              <Image src={siteAssets.brand1} alt="illu_brand_1" width={800} height={1000} />
            </div>
            <div className={styles.imgWrapper}>
-              <Image src={image2} alt="illu_brand_2" />
+              <Image src={siteAssets.brand2} alt="illu_brand_2" width={800} height={1000} />
            </div>
            <div className={styles.imgWrapper}>
-              <Image src={image3} alt="illu_brand_3" />
+              <Image src={siteAssets.brand3} alt="illu_brand_3" width={800} height={1000} />
            </div>
         </div>
 

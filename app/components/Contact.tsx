@@ -1,15 +1,18 @@
-// app/components/Contact.js
+'use client';
+
 import styles from './Contact.module.css';
-import equipeImg from '@/public/equipe.jpeg';
 import Image from 'next/image';
+import { useSiteAssets } from '@/app/hooks/useSiteAssets';
 
 export default function Contact() {
+  const { siteAssets } = useSiteAssets();
+
   return (
     <section id="contact" className={styles.section}>
       <div className="container">
         <div className={styles.container}>
           <div className={styles.imgContainer}>
-            <Image src={equipeImg} alt="Equipe" />
+            <Image src={siteAssets.team} alt="Equipe" fill sizes="(max-width: 1200px) 90vw, 500px" />
           </div>
           <div className={styles.contactContainer}>
             <h2 className={styles.title}>

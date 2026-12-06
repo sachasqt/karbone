@@ -2,10 +2,11 @@
 import { useState } from 'react';
 import styles from './Navbar.module.css';
 import Image from 'next/image';
-import logo from '@/public/karbone.png';
+import { useSiteAssets } from '@/app/hooks/useSiteAssets';
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { siteAssets } = useSiteAssets();
 
   return (
     <nav className={styles.navbar}>
@@ -22,14 +23,15 @@ export default function Navbar() {
 
         {/* Logo */}
         <div className={styles.logoImg}>
-          <Image src={logo} alt="Karbone Productions" />
+          <Image
+            src={siteAssets.logo}
+            alt="Karbone Productions"
+            width={200}
+            height={50}
+            style={{ width: '100%', maxWidth: 200, height: 'auto' }}
+          />
+
         </div>
-        {/* <div className={styles.logoContainer}>
-          <div className={styles.logo}>
-            <span className={styles.logoMain}>Karbone</span>
-            <span className={styles.logoSub}>Productions</span>
-          </div>
-        </div> */}
 
         {/* Menu Desktop */}
         <div className={styles.menuDesktop}>

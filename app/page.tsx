@@ -3,9 +3,7 @@ import Hero from './components/Hero';
 import Brand from './components/Brand';
 import Projects from './components/Projects';
 import Contact from './components/Contact';
-import styles from './components/Navbar.module.css';
-import logo from '@/public/karbone.png';
-import Image from 'next/image';
+import FooterLogo from './components/FooterLogo';
 
 export default function Home() {
   return (
@@ -24,12 +22,8 @@ export default function Home() {
       {/* Footer simple inclus ici ou dans un composant à part */}
       <footer style={{ backgroundColor: '#000', padding: '2rem 0' }}>
         <div className="container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-          {/* <div className={styles.logo} style={{ flex: 1 }}>
-            <span className={styles.logoMain}>Karbone</span>
-            <span className={styles.logoSub}>Productions</span>
-          </div> */}
           <div style={{ flex: 1 }}>
-            <Image src={logo} alt="Karbone Productions" width={150} /> 
+            <FooterLogo />
           </div>
 
           <div style={{ flex: 1, display: "flex", justifyContent: "center", color: '#666', fontSize: '0.875rem' }}>© 2026 Karbone Productions.</div>

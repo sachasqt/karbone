@@ -21,15 +21,16 @@
 }
 
 .imgContainer {
+  position: relative;
   border-radius: 1.5rem;
   overflow: hidden;
+  width: 100%;
   max-width: 500px;
+  aspect-ratio: 5 / 4;
+}
 
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
+.imgContainer img {
+  object-fit: cover;
 }
 
 .contactContainer {

@@ -8,6 +8,18 @@ import {
   uploadCatalogImage,
   writeCatalogAsset,
 } from "@/lib/github-release"
+import {
+  normalizeSiteAssets,
+  type SiteAssetKey,
+  type SiteAssets,
+} from "@/lib/site-assets"
+
+export type { SiteAssetKey, SiteAssets }
+export {
+  DEFAULT_SITE_ASSETS,
+  isSiteAssetKey,
+  SITE_ASSET_LABELS,
+} from "@/lib/site-assets"
 
 export type Category = {
   id: string
@@ -29,6 +41,7 @@ export type Project = {
 export type Catalog = {
   categories: Category[]
   projects: Project[]
+  siteAssets: SiteAssets
 }
 
 export type PublicCategory = Category & { projects: Project[] }
@@ -79,10 +92,11 @@ export function isHttpsUrl(value: string): boolean {
 }
 
 function parseCatalog(raw: string): Catalog {
-  const parsed = JSON.parse(raw) as Catalog
+  const parsed = JSON.parse(raw) as Partial<Catalog>
   return {
     categories: Array.isArray(parsed.categories) ? parsed.categories : [],
     projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+    siteAssets: normalizeSiteAssets(parsed.siteAssets),
   }
 }
 
@@ -100,7 +114,17 @@ async function readCatalog(): Promise<Catalog> {
       const again = await readCatalogAsset()
       if (again) return parseCatalog(again)
       const seeded = await readSeedCatalog()
-      await writeCatalogAsset(JSON.stringify({ categories: seeded.categories, projects: seeded.projects }, null, 2))
+      await writeCatalogAsset(
+        JSON.stringify(
+          {
+            categories: seeded.categories,
+            projects: seeded.projects,
+            siteAssets: seeded.siteAssets,
+          },
+          null,
+          2
+        )
+      )
       return seeded
     })().finally(() => {
       seedPromise = null
@@ -110,7 +134,17 @@ async function readCatalog(): Promise<Catalog> {
 }
 
 async function writeCatalog(data: Catalog): Promise<void> {
-  await writeCatalogAsset(JSON.stringify({ categories: data.categories, projects: data.projects }, null, 2))
+  await writeCatalogAsset(
+    JSON.stringify(
+      {
+        categories: data.categories,
+        projects: data.projects,
+        siteAssets: normalizeSiteAssets(data.siteAssets),
+      },
+      null,
+      2
+    )
+  )
 }
 
 export async function getPublicCatalog(): Promise<PublicCategory[]> {
@@ -119,6 +153,24 @@ export async function getPublicCatalog(): Promise<PublicCategory[]> {
     ...category,
     projects: data.projects.filter((project) => project.categoryId === category.id),
   }))
+}
+
+export async function getSiteAssets(): Promise<SiteAssets> {
+  const data = await readCatalog()
+  return data.siteAssets
+}
+
+export function updateSiteAsset(key: SiteAssetKey, imageUrl: string): Promise<SiteAssets> {
+  return locked(async () => {
+    const data = await readCatalog()
+    const previous = data.siteAssets[key]
+    data.siteAssets = { ...data.siteAssets, [key]: imageUrl }
+    await writeCatalog(data)
+    if (previous && previous !== imageUrl) {
+      await removeManagedIfUnused(data, previous)
+    }
+    return data.siteAssets
+  })
 }
 
 function managedFile(publicPath: string): string | null {
@@ -132,7 +184,8 @@ function managedFile(publicPath: string): string | null {
 function imageStillUsed(data: Catalog, url: string): boolean {
   return (
     data.categories.some((category) => category.image === url) ||
-    data.projects.some((project) => project.poster === url)
+    data.projects.some((project) => project.poster === url) ||
+    Object.values(data.siteAssets).includes(url)
   )
 }
 

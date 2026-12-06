@@ -2,8 +2,16 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import Image from 'next/image';
+import {
+  DEFAULT_SITE_ASSETS,
+  SITE_ASSET_LABELS,
+  type SiteAssetKey,
+  type SiteAssets,
+} from '@/lib/site-assets';
 import { classifyHttpsUrl, parseYoutubeId, youtubeThumbnailUrl, type HttpsUrlKind } from '@/lib/video-source';
 import styles from './admin.module.css';
+
+const SITE_ASSET_KEYS = Object.keys(SITE_ASSET_LABELS) as SiteAssetKey[];
 
 function projectUrlLabel(kind: HttpsUrlKind, hasValue: boolean): string {
   if (!hasValue) return 'Lien YouTube';
@@ -109,11 +117,15 @@ export default function AdminPage() {
   const [projectUrlByCategory, setProjectUrlByCategory] = useState<Record<string, string>>({});
   const [editFilmUrl, setEditFilmUrl] = useState('');
   const [heavyMediaUpload, setHeavyMediaUpload] = useState(false);
+  const [siteAssets, setSiteAssets] = useState<SiteAssets>(DEFAULT_SITE_ASSETS);
+  const [siteAssetsOpen, setSiteAssetsOpen] = useState(false);
+  const [uploadingAsset, setUploadingAsset] = useState<SiteAssetKey | null>(null);
 
   const loadCatalog = async () => {
     const response = await fetch('/api/catalog', { cache: 'no-store' });
-    const body = (await response.json()) as { categories: Category[] };
+    const body = (await response.json()) as { categories: Category[]; siteAssets?: SiteAssets };
     setCategories(body.categories ?? []);
+    if (body.siteAssets) setSiteAssets({ ...DEFAULT_SITE_ASSETS, ...body.siteAssets });
     const draftsResponse = await fetch('/api/drafts', { cache: 'no-store' });
     if (!draftsResponse.ok) return;
     const draftsBody = (await draftsResponse.json()) as { drafts?: Draft[] };
@@ -432,6 +444,30 @@ export default function AdminPage() {
     }
   };
 
+  const replaceSiteAsset = async (key: SiteAssetKey, file: File | null) => {
+    if (!file || pending) return;
+    setMessage('');
+    setPending(true);
+    setUploadingAsset(key);
+    const body = new FormData();
+    body.set('key', key);
+    body.set('image', file);
+    try {
+      const response = await fetch('/api/site-assets', { method: 'PATCH', body });
+      if (!response.ok) {
+        setMessage(await errorMessage(response));
+        return;
+      }
+      const payload = (await response.json()) as { siteAssets?: SiteAssets };
+      if (payload.siteAssets) setSiteAssets({ ...DEFAULT_SITE_ASSETS, ...payload.siteAssets });
+    } catch {
+      setMessage('Remplacement impossible.');
+    } finally {
+      setUploadingAsset(null);
+      setPending(false);
+    }
+  };
+
   if (!ready) {
     return (
       <main className={styles.page}>
@@ -493,6 +529,52 @@ export default function AdminPage() {
         <p className={`${styles.help} `}>
           Pour publier tout de suite : ajoute un projet avec un lien YouTube (+ miniature). Pour un dossier Drive à traiter plus tard : mets-le de côté.
         </p>
+
+        <section className={styles.block}>
+          <button
+            className={styles.fold}
+            type="button"
+            aria-expanded={siteAssetsOpen}
+            onClick={() => setSiteAssetsOpen((open) => !open)}
+          >
+            <h2>Images vitrine</h2>
+            <span className={styles.foldMark} aria-hidden="true">
+              <Chevron direction={siteAssetsOpen ? 'up' : 'down'} />
+            </span>
+          </button>
+          {siteAssetsOpen && (
+            <div className={styles.siteAssets}>
+              <p className={styles.hint}>
+                Logo, images « La Marque » et photo équipe. Max 4 Mo. La vidéo du hero reste fixe.
+              </p>
+              <div className={styles.siteAssetsGrid}>
+                {SITE_ASSET_KEYS.map((key) => (
+                  <label key={key} className={styles.siteAssetCard}>
+                    <span className={styles.siteAssetPreview}>
+                      <Image src={siteAssets[key]} alt="" width={240} height={160} />
+                    </span>
+                    <span className={styles.siteAssetMeta}>
+                      <strong>{SITE_ASSET_LABELS[key]}</strong>
+                      <span>
+                        {uploadingAsset === key ? 'Envoi…' : 'Remplacer (max 4 Mo)'}
+                      </span>
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={pending}
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0] ?? null;
+                        event.currentTarget.value = '';
+                        void replaceSiteAsset(key, file);
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
 
         <section className={styles.block}>
           <button className={styles.fold} type="button" aria-expanded={categoryOpen} onClick={() => setCategoryOpen((open) => !open)}>
