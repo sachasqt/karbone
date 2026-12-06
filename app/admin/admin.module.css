@@ -355,6 +355,19 @@
   padding: 0.7rem 0.8rem;
 }
 
+.draftFilm {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.draftFilmRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  align-items: center;
+}
+
 .film p {
   color: var(--color-gray);
   font-size: 0.8rem;

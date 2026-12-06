@@ -10,6 +10,15 @@ const VIDEO_EXT: Record<string, string> = {
   "video/quicktime": "mov",
 }
 
+const IMAGE_EXT: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+}
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+
 function token(): string {
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN
   const file = process.env.GITHUB_TOKEN_FILE
@@ -106,11 +115,7 @@ async function releaseId(): Promise<number> {
   return body.id
 }
 
-export async function uploadReleaseAsset(file: File): Promise<string> {
-  if (file.size <= 0 || file.size > MAX_BYTES) {
-    throw new Error("Fichier trop lourd pour l'envoi depuis l'admin (250 Mo). Colle le lien de la release.")
-  }
-  const name = assetName(file)
+async function uploadReleaseFile(file: File, name: string): Promise<string> {
   const id = await releaseId()
   const response = await fetch(
     `https://uploads.github.com/repos/${REPO}/releases/${id}/assets?name=${encodeURIComponent(name)}`,
@@ -126,10 +131,31 @@ export async function uploadReleaseAsset(file: File): Promise<string> {
     }
   )
   if (response.status === 401) throw new Error("Le jeton GitHub est refusé.")
-  if (!response.ok) throw new Error("GitHub n'a pas accepté la vidéo.")
+  if (!response.ok) throw new Error("GitHub n'a pas accepté le fichier.")
   const body = (await response.json()) as { browser_download_url?: string }
   if (!body.browser_download_url) throw new Error("GitHub n'a pas renvoyé le lien.")
   return body.browser_download_url
+}
+
+export async function uploadReleaseAsset(file: File): Promise<string> {
+  if (file.size <= 0 || file.size > MAX_BYTES) {
+    throw new Error("Fichier trop lourd pour l'envoi depuis l'admin (250 Mo). Colle le lien de la release.")
+  }
+  return uploadReleaseFile(file, assetName(file))
+}
+
+/** Image de brouillon stockée sur la release (persistant en local et en prod). */
+export async function uploadDraftPoster(file: File): Promise<string> {
+  if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
+    throw new Error("La vignette doit faire entre 1 octet et 8 Mo.")
+  }
+  const extFromType = IMAGE_EXT[file.type]
+  const nameExt = file.name.split(".").pop()?.toLowerCase()
+  const extFromName = nameExt === "jpeg" ? "jpg" : nameExt
+  const ext = extFromType || (extFromName && ["jpg", "png", "webp"].includes(extFromName) ? extFromName : "")
+  if (!ext) throw new Error("Vignette acceptée : jpg, png ou webp.")
+  const name = `karbone-draft-poster-${Date.now().toString(36)}.${ext}`
+  return uploadReleaseFile(file, name)
 }
 
 async function uploadBytes(release: number, name: string, bytes: Uint8Array, contentType: string): Promise<void> {

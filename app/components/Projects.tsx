@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { parseYoutubeId, youtubeEmbedUrl, youtubeThumbnailUrl } from '@/lib/video-source';
 import styles from './Projects.module.css';
 
 type Film = {
@@ -65,8 +66,21 @@ export default function Projects() {
   useEffect(() => {
     activeCardRef.current = visibleCard;
     const activeId = visibleCard.replace(/^card-/, '');
+    // Coupe les vidéos HTML hors slide active.
     videoRefs.current.forEach((video, categoryId) => {
       if (categoryId !== activeId && !video.paused) video.pause();
+    });
+    // Démonte les embeds YouTube hors slide active (équivalent pause).
+    setPlayingStatus((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const categoryId of Object.keys(next)) {
+        if (categoryId !== activeId && next[categoryId]) {
+          next[categoryId] = false;
+          changed = true;
+        }
+      }
+      return changed ? next : current;
     });
   }, [visibleCard, selectedByCategory]);
 
@@ -121,6 +135,15 @@ export default function Projects() {
     setPlayingStatus((current) => ({ ...current, [categoryId]: false }));
   };
 
+  const startPlayback = (categoryId: string, film: Film) => {
+    const youtubeId = parseYoutubeId(film.video);
+    if (youtubeId) {
+      setPlayingStatus((current) => ({ ...current, [categoryId]: true }));
+      return;
+    }
+    void videoRefs.current.get(categoryId)?.play();
+  };
+
   return (
     <section id="realisations" className={styles.section}>
       <div className={styles.containerCustom}>
@@ -171,6 +194,8 @@ export default function Projects() {
               <div ref={carouselRef} className={`no-scrollbar ${styles.carousel}`}>
                 {categories.map((category) => {
                   const film = selectedFilm(category);
+                  const youtubeId = film ? parseYoutubeId(film.video) : null;
+                  const youtubePlaying = Boolean(youtubeId && playingStatus[category.id]);
                   return (
                     <div key={category.id} id={category.id} className={styles.slide}>
                       <div className={styles.slideContent}>
@@ -198,27 +223,48 @@ export default function Projects() {
                                 className={styles.playButtonOverlay}
                                 type="button"
                                 aria-label={`Lire ${film.title}`}
-                                onClick={() => videoRefs.current.get(category.id)?.play()}
+                                onClick={() => startPlayback(category.id, film)}
                               >
                                 <svg className={styles.playIcon} viewBox="0 0 24 24" aria-hidden="true">
                                   <path d="M8 6l12 6-12 6V6z" fill="currentColor" />
                                 </svg>
                               </button>
                             )}
-                            <video
-                              key={`${film.id}-${film.poster}`}
-                              ref={(element) => {
-                                if (element) videoRefs.current.set(category.id, element);
-                                else videoRefs.current.delete(category.id);
-                              }}
-                              controls
-                              poster={film.poster || undefined}
-                              onPlay={() => setPlayingStatus((current) => ({ ...current, [category.id]: true }))}
-                              onPause={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
-                              onEnded={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
-                            >
-                              <source src={film.video} type={film.video.split("?")[0].toLowerCase().endsWith(".webm") ? "video/webm" : "video/mp4"} />
-                            </video>
+                            {youtubeId ? (
+                              youtubePlaying ? (
+                                <iframe
+                                  key={`${film.id}-yt`}
+                                  className={styles.youtubeFrame}
+                                  src={youtubeEmbedUrl(youtubeId, true)}
+                                  title={film.title}
+                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                  allowFullScreen
+                                />
+                              ) : (
+                                <div
+                                  key={`${film.id}-poster`}
+                                  className={styles.youtubePoster}
+                                  style={{
+                                    backgroundImage: `url(${film.poster || youtubeThumbnailUrl(youtubeId)})`,
+                                  }}
+                                />
+                              )
+                            ) : (
+                              <video
+                                key={`${film.id}-${film.poster}`}
+                                ref={(element) => {
+                                  if (element) videoRefs.current.set(category.id, element);
+                                  else videoRefs.current.delete(category.id);
+                                }}
+                                controls
+                                poster={film.poster || undefined}
+                                onPlay={() => setPlayingStatus((current) => ({ ...current, [category.id]: true }))}
+                                onPause={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
+                                onEnded={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
+                              >
+                                <source src={film.video} type={film.video.split("?")[0].toLowerCase().endsWith(".webm") ? "video/webm" : "video/mp4"} />
+                              </video>
+                            )}
                           </div>
                         ) : (
                           <p className={styles.emptyFilms}>Aucun film dans cette catégorie.</p>
@@ -226,24 +272,30 @@ export default function Projects() {
 
                         {category.projects.length > 0 && (
                           <ul className={styles.filmStrip}>
-                            {category.projects.map((item) => (
-                              <li key={item.id}>
-                                <button
-                                  type="button"
-                                  className={styles.filmCard}
-                                  data-active={film?.id === item.id}
-                                  aria-current={film?.id === item.id ? 'true' : undefined}
-                                  onClick={() => chooseFilm(category.id, item.id)}
-                                >
-                                  <span className={styles.filmThumb}>
-                                    {item.poster ? (
-                                      <Image src={item.poster} alt="" width={304} height={171} />
-                                    ) : null}
-                                  </span>
-                                  <span className={styles.filmTitle}>{item.title}</span>
-                                </button>
-                              </li>
-                            ))}
+                            {category.projects.map((item) => {
+                              const youtubeThumbId = parseYoutubeId(item.video);
+                              const thumb =
+                                item.poster ||
+                                (youtubeThumbId ? youtubeThumbnailUrl(youtubeThumbId) : '');
+                              return (
+                                <li key={item.id}>
+                                  <button
+                                    type="button"
+                                    className={styles.filmCard}
+                                    data-active={film?.id === item.id}
+                                    aria-current={film?.id === item.id ? 'true' : undefined}
+                                    onClick={() => chooseFilm(category.id, item.id)}
+                                  >
+                                    <span className={styles.filmThumb}>
+                                      {thumb ? (
+                                        <Image src={thumb} alt="" width={304} height={171} />
+                                      ) : null}
+                                    </span>
+                                    <span className={styles.filmTitle}>{item.title}</span>
+                                  </button>
+                                </li>
+                              );
+                            })}
                           </ul>
                         )}
                       </div>

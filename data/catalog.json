@@ -61,6 +61,62 @@
       "title": "4 The Sun",
       "video": "https://github.com/Achassqt/karbone/releases/download/v1.0/CLIP_4THESUN_COMPRESS.mp4",
       "poster": "/clip.jpg"
+    },
+    {
+      "id": "ministere-de-la-mer-armement-des-phares--b663",
+      "categoryId": "corporate",
+      "title": "MINISTERE DE LA MER : ARMEMENT DES PHARES ET BALISES",
+      "video": "https://www.youtube.com/watch?v=GFZRGq48MPk&feature=youtu.be",
+      "poster": ""
+    },
+    {
+      "id": "snsm-course-de-la-generosite-2026-cdd7",
+      "categoryId": "corporate",
+      "title": "SNSM : Course de la Générosité 2026",
+      "video": "https://www.youtube.com/watch?v=Ox3dNxBiiSI&feature=youtu.be",
+      "poster": ""
+    },
+    {
+      "id": "l-ecole-de-pagaie-du-club-nautique-de-ro-09ad",
+      "categoryId": "corporate",
+      "title": "L'école de pagaie du club nautique de Rochefort",
+      "video": "https://www.youtube.com/watch?v=8kI_l7ziXxc&feature=youtu.be",
+      "poster": ""
+    },
+    {
+      "id": "le-moulin-de-chalons-hotel-restaurant-27df",
+      "categoryId": "pub",
+      "title": "Le moulin de châlons : Hôtel - Restaurant",
+      "video": "https://www.youtube.com/watch?v=FurvFQoxl-w",
+      "poster": ""
+    },
+    {
+      "id": "inside-pano-episode-1-les-panoramiques-9a46",
+      "categoryId": "evenementiel",
+      "title": "INSIDE PANO ÉPISODE 1 : LES PANORAMIQUES",
+      "video": "https://www.youtube.com/watch?v=e03j7qxUtvI&feature=youtu.be",
+      "poster": ""
+    },
+    {
+      "id": "inside-pano-episode-2-l-ag-et-de-concert-571f",
+      "categoryId": "evenementiel",
+      "title": "INSIDE PANO ÉPISODE 2 : L'AG ET DE CONCERT !",
+      "video": "https://www.youtube.com/watch?v=0EKA_CGJooQ",
+      "poster": ""
+    },
+    {
+      "id": "inside-pano-episode-3-prevention-et-bene-ea87",
+      "categoryId": "evenementiel",
+      "title": "INSIDE PANO ÉPISODE 3 : PRÉVENTION ET BÉNÉVOLES",
+      "video": "https://www.youtube.com/watch?v=7pYE5OhuxYg",
+      "poster": ""
+    },
+    {
+      "id": "60-ans-club-catch-atlantique-8cfc",
+      "categoryId": "evenementiel",
+      "title": "60 ANS CLUB CATCH ATLANTIQUE",
+      "video": "https://www.youtube.com/watch?v=Jsg4Zj9MMJU",
+      "poster": ""
     }
   ]
 }

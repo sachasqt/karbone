@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { readSession, unauthorized } from "@/lib/admin-session"
+import { canWriteCatalog, catalogWriteForbidden } from "@/lib/catalog-guard"
 import { uploadReleaseAsset } from "@/lib/github-release"
 import { addProject, isHttpsUrl, isSafeId, removeImage, saveImage } from "@/lib/catalog"
 
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic"
 
 export async function POST(request: Request) {
   if (!readSession(request)) return unauthorized()
+  if (!canWriteCatalog()) return catalogWriteForbidden()
   const form = await request.formData()
   const categoryId = String(form.get("categoryId") ?? "")
   const title = String(form.get("title") ?? "")

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { readSession, unauthorized } from "@/lib/admin-session"
+import { canWriteCatalog, catalogWriteForbidden } from "@/lib/catalog-guard"
 import { isSafeId, removeCategory, removeImage, saveImage, updateCategory, videosToUnpublish } from "@/lib/catalog"
 import { deleteReleaseAsset } from "@/lib/github-release"
 
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic"
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   if (!readSession(request)) return unauthorized()
+  if (!canWriteCatalog()) return catalogWriteForbidden()
   const { id } = await context.params
   if (!isSafeId(id)) return NextResponse.json({ error: "Identifiant invalide." }, { status: 400 })
   const form = await request.formData()
@@ -37,6 +39,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   if (!readSession(request)) return unauthorized()
+  if (!canWriteCatalog()) return catalogWriteForbidden()
   const { id } = await context.params
   if (!isSafeId(id)) return NextResponse.json({ error: "Identifiant invalide." }, { status: 400 })
   try {
