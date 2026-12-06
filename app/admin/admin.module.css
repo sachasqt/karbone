@@ -331,6 +331,23 @@
   color: #ffb4b4;
 }
 
+.errorToast {
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  width: min(40rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid #ffb4b4;
+  background: rgba(42, 18, 18, 0.96);
+  color: #ffb4b4;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
 .categoryList {
   display: flex;
   flex-direction: column;

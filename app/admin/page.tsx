@@ -443,6 +443,11 @@ export default function AdminPage() {
   if (!authed) {
     return (
       <main className={styles.page}>
+        {message && (
+          <p className={styles.errorToast} role="alert">
+            {message}
+          </p>
+        )}
         <div className={styles.wrap}>
           <h1>Admin<span>.</span></h1>
           <form className={`${styles.card} ${styles.form}`} onSubmit={login}>
@@ -450,7 +455,6 @@ export default function AdminPage() {
               Mot de passe
               <input name="password" type="password" autoComplete="current-password" required />
             </label>
-            {message && <p className={styles.error}>{message}</p>}
             <button type="submit" disabled={pending}>Entrer</button>
           </form>
         </div>
@@ -460,6 +464,11 @@ export default function AdminPage() {
 
   return (
     <main className={styles.page}>
+      {message && (
+        <p className={styles.errorToast} role="alert">
+          {message}
+        </p>
+      )}
       <div className={styles.wrap}>
         <div className={styles.top}>
           <h1>Réalisations<span>.</span></h1>
@@ -484,7 +493,6 @@ export default function AdminPage() {
         <p className={`${styles.help} `}>
           Pour publier tout de suite : ajoute un projet avec un lien YouTube (+ miniature). Pour un dossier Drive à traiter plus tard : mets-le de côté.
         </p>
-        {message && <p className={styles.error}>{message}</p>}
 
         <section className={styles.block}>
           <button className={styles.fold} type="button" aria-expanded={categoryOpen} onClick={() => setCategoryOpen((open) => !open)}>

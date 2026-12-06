@@ -211,57 +211,34 @@
 
 .videoBox video,
 .videoBox .youtubeFrame {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  display: block;
+  max-width: none;
   border: 0;
+  display: block;
+}
+
+/* contain : évite le bug des contrôles natifs trop étroits avec object-fit: cover */
+.videoBox video {
+  object-fit: contain;
+  background-color: var(--color-black);
+}
+
+.videoBox .youtubeFrame {
+  object-fit: cover;
 }
 
 .youtubePoster {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   background-color: var(--color-black);
   background-size: cover;
   background-position: center;
 }
-
-.playButtonOverlay {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 20;
-  width: 50px;
-  height: 50px;
-  background: var(--color-neon);
-  color: var(--color-black);
-  border: none;
-  border-radius: 50%;
-  padding: 0;
-  line-height: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.3s ease;
-}
-
-.playIcon {
-  display: block;
-  width: 46%;
-  height: 46%;
-}
-
-@media (hover: hover) {
-  .playButtonOverlay:hover {
-    transform: translate(-50%, -50%) scale(1.1);
-    background: var(--color-neon);
-    box-shadow: 0 0 30px var(--color-neon);
-  }
-}
-
-@media (min-width: 768px) { .playButtonOverlay { width: 80px; height: 80px; font-size: 2rem; } }
 
 /* Le wrapper permet de contenir les flèches à l'intérieur de la zone du slider */
 .carouselWrapper {

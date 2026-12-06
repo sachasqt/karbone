@@ -29,7 +29,6 @@ export default function Projects() {
   const [loadError, setLoadError] = useState('');
   const [activeCard, setActiveCard] = useState('');
   const [selectedByCategory, setSelectedByCategory] = useState<Record<string, string>>({});
-  const [playingStatus, setPlayingStatus] = useState<Record<string, boolean>>({});
 
   const activeCardRef = useRef(activeCard);
   const carouselRef = useRef<HTMLDivElement>(null);
@@ -69,18 +68,6 @@ export default function Projects() {
     // Coupe les vidéos HTML hors slide active.
     videoRefs.current.forEach((video, categoryId) => {
       if (categoryId !== activeId && !video.paused) video.pause();
-    });
-    // Démonte les embeds YouTube hors slide active (équivalent pause).
-    setPlayingStatus((current) => {
-      let changed = false;
-      const next = { ...current };
-      for (const categoryId of Object.keys(next)) {
-        if (categoryId !== activeId && next[categoryId]) {
-          next[categoryId] = false;
-          changed = true;
-        }
-      }
-      return changed ? next : current;
     });
   }, [visibleCard, selectedByCategory]);
 
@@ -132,16 +119,6 @@ export default function Projects() {
 
   const chooseFilm = (categoryId: string, filmId: string) => {
     setSelectedByCategory((current) => ({ ...current, [categoryId]: filmId }));
-    setPlayingStatus((current) => ({ ...current, [categoryId]: false }));
-  };
-
-  const startPlayback = (categoryId: string, film: Film) => {
-    const youtubeId = parseYoutubeId(film.video);
-    if (youtubeId) {
-      setPlayingStatus((current) => ({ ...current, [categoryId]: true }));
-      return;
-    }
-    void videoRefs.current.get(categoryId)?.play();
   };
 
   return (
@@ -195,7 +172,7 @@ export default function Projects() {
                 {categories.map((category) => {
                   const film = selectedFilm(category);
                   const youtubeId = film ? parseYoutubeId(film.video) : null;
-                  const youtubePlaying = Boolean(youtubeId && playingStatus[category.id]);
+                  const slideActive = visibleCard === `card-${category.id}`;
                   return (
                     <div key={category.id} id={category.id} className={styles.slide}>
                       <div className={styles.slideContent}>
@@ -218,24 +195,12 @@ export default function Projects() {
 
                         {film ? (
                           <div className={styles.videoBox}>
-                            {!playingStatus[category.id] && (
-                              <button
-                                className={styles.playButtonOverlay}
-                                type="button"
-                                aria-label={`Lire ${film.title}`}
-                                onClick={() => startPlayback(category.id, film)}
-                              >
-                                <svg className={styles.playIcon} viewBox="0 0 24 24" aria-hidden="true">
-                                  <path d="M8 6l12 6-12 6V6z" fill="currentColor" />
-                                </svg>
-                              </button>
-                            )}
                             {youtubeId ? (
-                              youtubePlaying ? (
+                              slideActive ? (
                                 <iframe
                                   key={`${film.id}-yt`}
                                   className={styles.youtubeFrame}
-                                  src={youtubeEmbedUrl(youtubeId, true)}
+                                  src={youtubeEmbedUrl(youtubeId)}
                                   title={film.title}
                                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                                   allowFullScreen
@@ -249,7 +214,7 @@ export default function Projects() {
                                   }}
                                 />
                               )
-                            ) : (
+                            ) : slideActive ? (
                               <video
                                 key={`${film.id}-${film.poster}`}
                                 ref={(element) => {
@@ -257,13 +222,22 @@ export default function Projects() {
                                   else videoRefs.current.delete(category.id);
                                 }}
                                 controls
+                                playsInline
+                                preload="metadata"
                                 poster={film.poster || undefined}
-                                onPlay={() => setPlayingStatus((current) => ({ ...current, [category.id]: true }))}
-                                onPause={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
-                                onEnded={() => setPlayingStatus((current) => ({ ...current, [category.id]: false }))}
                               >
                                 <source src={film.video} type={film.video.split("?")[0].toLowerCase().endsWith(".webm") ? "video/webm" : "video/mp4"} />
                               </video>
+                            ) : (
+                              <div
+                                key={`${film.id}-poster`}
+                                className={styles.youtubePoster}
+                                style={
+                                  film.poster
+                                    ? { backgroundImage: `url(${film.poster})` }
+                                    : undefined
+                                }
+                              />
                             )}
                           </div>
                         ) : (
