@@ -17,7 +17,8 @@ const IMAGE_EXT: Record<string, string> = {
   "image/webp": "webp",
 }
 
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+// Aligné sur la limite body Vercel Functions (~4,5 Mo), avec marge pour le multipart.
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 
 function token(): string {
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN
@@ -70,6 +71,7 @@ type ReleaseFile = {
 }
 
 const DRAFT_ASSET = /^karbone-drafts-[a-z0-9]+\.json$/
+const CATALOG_ASSET = /^karbone-catalog-[a-z0-9]+\.json$/
 
 // Les quatre films d'origine sont encore publiés sous l'ancien nom du dépôt.
 const RELEASE_DOWNLOAD =
@@ -144,18 +146,24 @@ export async function uploadReleaseAsset(file: File): Promise<string> {
   return uploadReleaseFile(file, assetName(file))
 }
 
-/** Image de brouillon stockée sur la release (persistant en local et en prod). */
-export async function uploadDraftPoster(file: File): Promise<string> {
+/** Image catalogue / brouillon stockée sur la release (persistant en local et en prod). */
+export async function uploadCatalogImage(file: File, kind: "poster" | "draft-poster" | "category" = "poster"): Promise<string> {
   if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
-    throw new Error("La vignette doit faire entre 1 octet et 8 Mo.")
+    throw new Error("L’image doit faire entre 1 octet et 4 Mo (limite Vercel).")
   }
   const extFromType = IMAGE_EXT[file.type]
   const nameExt = file.name.split(".").pop()?.toLowerCase()
   const extFromName = nameExt === "jpeg" ? "jpg" : nameExt
   const ext = extFromType || (extFromName && ["jpg", "png", "webp"].includes(extFromName) ? extFromName : "")
-  if (!ext) throw new Error("Vignette acceptée : jpg, png ou webp.")
-  const name = `karbone-draft-poster-${Date.now().toString(36)}.${ext}`
+  if (!ext) throw new Error("Image acceptée : jpg, png ou webp.")
+  const prefix =
+    kind === "draft-poster" ? "karbone-draft-poster" : kind === "category" ? "karbone-category" : "karbone-poster"
+  const name = `${prefix}-${Date.now().toString(36)}.${ext}`
   return uploadReleaseFile(file, name)
+}
+
+export async function uploadDraftPoster(file: File): Promise<string> {
+  return uploadCatalogImage(file, "draft-poster")
 }
 
 async function uploadBytes(release: number, name: string, bytes: Uint8Array, contentType: string): Promise<void> {
@@ -177,17 +185,25 @@ async function uploadBytes(release: number, name: string, bytes: Uint8Array, con
   if (!response.ok) throw new Error("GitHub n'a pas accepté le fichier.")
 }
 
-export async function readDraftAsset(): Promise<string | null> {
+async function readJsonAsset(pattern: RegExp, errorLabel: string): Promise<string | null> {
   const release = await loadRelease()
   if (!release) return null
   const files = release.assets
-    .filter((asset) => DRAFT_ASSET.test(asset.name) && asset.browser_download_url)
+    .filter((asset) => pattern.test(asset.name) && asset.browser_download_url)
     .sort((left, right) => (right.created_at ?? "").localeCompare(left.created_at ?? ""))
   const latest = files[0]
   if (!latest?.browser_download_url) return null
-  const response = await fetch(latest.browser_download_url)
-  if (!response.ok) throw new Error("Impossible de lire les brouillons.")
+  const response = await fetch(latest.browser_download_url, { cache: "no-store" })
+  if (!response.ok) throw new Error(`Impossible de lire ${errorLabel}.`)
   return response.text()
+}
+
+export async function readDraftAsset(): Promise<string | null> {
+  return readJsonAsset(DRAFT_ASSET, "les brouillons")
+}
+
+export async function readCatalogAsset(): Promise<string | null> {
+  return readJsonAsset(CATALOG_ASSET, "le catalogue")
 }
 
 async function deleteAsset(id: number): Promise<void> {
@@ -206,15 +222,23 @@ export async function clearDraftAssets(): Promise<void> {
   }
 }
 
-export async function writeDraftAsset(json: string): Promise<void> {
+async function writeJsonAsset(prefix: string, pattern: RegExp, json: string): Promise<void> {
   const release = await loadRelease()
   if (!release) throw new Error("Release GitHub introuvable.")
-  const name = `karbone-drafts-${Date.now().toString(36)}.json`
+  const name = `${prefix}-${Date.now().toString(36)}.json`
   await uploadBytes(release.id, name, new TextEncoder().encode(json), "application/json")
   for (const asset of release.assets) {
-    if (!DRAFT_ASSET.test(asset.name)) continue
+    if (!pattern.test(asset.name)) continue
     await deleteAsset(asset.id)
   }
+}
+
+export async function writeDraftAsset(json: string): Promise<void> {
+  await writeJsonAsset("karbone-drafts", DRAFT_ASSET, json)
+}
+
+export async function writeCatalogAsset(json: string): Promise<void> {
+  await writeJsonAsset("karbone-catalog", CATALOG_ASSET, json)
 }
 
 export async function deleteReleaseAsset(url: string): Promise<void> {

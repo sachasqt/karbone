@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server"
 
-/** Sur Vercel le filesystem est éphémère : le catalogue ne se modifie qu'en local. */
-export function canWriteCatalog(): boolean {
+/** Upload vidéo fichier lourd : local seulement (limites Vercel). */
+export function canUploadHeavyMedia(): boolean {
   return process.env.VERCEL !== "1"
 }
 
-export function catalogWriteForbidden(): NextResponse {
+export function heavyMediaForbidden(): NextResponse {
   return NextResponse.json(
-    { error: "Les modifications du catalogue se font uniquement en local." },
+    { error: "L’upload de fichier vidéo se fait uniquement en local. En prod, utilise un lien YouTube ou de release." },
     { status: 403 }
   )
 }

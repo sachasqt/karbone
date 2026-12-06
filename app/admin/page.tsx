@@ -2,14 +2,13 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import Image from 'next/image';
-import { classifyHttpsUrl, type HttpsUrlKind } from '@/lib/video-source';
+import { classifyHttpsUrl, parseYoutubeId, youtubeThumbnailUrl, type HttpsUrlKind } from '@/lib/video-source';
 import styles from './admin.module.css';
 
 function projectUrlLabel(kind: HttpsUrlKind, hasValue: boolean): string {
-  if (!hasValue) return 'Lien YouTube ou lien de release GitHub';
-  if (kind === 'youtube') return 'Lien YouTube (lecture embarquée sur le site)';
-  if (kind === 'github-release') return 'Lien de release GitHub (fichier vidéo)';
-  return 'Lien YouTube ou lien de release GitHub';
+  if (!hasValue) return 'Lien YouTube';
+  if (kind === 'youtube') return 'Lien YouTube';
+  return 'Lien vidéo';
 }
 
 type Film = {
@@ -18,6 +17,12 @@ type Film = {
   video: string;
   poster: string;
 };
+
+function projectThumb(film: Film): string {
+  if (film.poster) return film.poster;
+  const youtubeId = parseYoutubeId(film.video);
+  return youtubeId ? youtubeThumbnailUrl(youtubeId) : '';
+}
 
 type Draft = {
   id: string;
@@ -92,7 +97,9 @@ export default function AdminPage() {
   const [pending, setPending] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [categoryImageUrl, setCategoryImageUrl] = useState('');
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [editingFilmId, setEditingFilmId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -100,7 +107,8 @@ export default function AdminPage() {
   const [draftUrlByCategory, setDraftUrlByCategory] = useState<Record<string, string>>({});
   const [editDraftUrl, setEditDraftUrl] = useState('');
   const [projectUrlByCategory, setProjectUrlByCategory] = useState<Record<string, string>>({});
-  const [catalogWritable, setCatalogWritable] = useState(false);
+  const [editFilmUrl, setEditFilmUrl] = useState('');
+  const [heavyMediaUpload, setHeavyMediaUpload] = useState(false);
 
   const loadCatalog = async () => {
     const response = await fetch('/api/catalog', { cache: 'no-store' });
@@ -115,12 +123,12 @@ export default function AdminPage() {
   const applySession = async (response: Response) => {
     if (!response.ok) {
       setAuthed(false);
-      setCatalogWritable(false);
+      setHeavyMediaUpload(false);
       return false;
     }
-    const body = (await response.json()) as { catalogWritable?: boolean };
+    const body = (await response.json()) as { heavyMediaUpload?: boolean };
     setAuthed(true);
-    setCatalogWritable(Boolean(body.catalogWritable));
+    setHeavyMediaUpload(Boolean(body.heavyMediaUpload));
     return true;
   };
 
@@ -161,7 +169,7 @@ export default function AdminPage() {
     await fetch('/api/admin/logout', { method: 'POST' });
     setMenuOpen(false);
     setAuthed(false);
-    setCatalogWritable(false);
+    setHeavyMediaUpload(false);
     setCategories([]);
   };
 
@@ -171,6 +179,28 @@ export default function AdminPage() {
     setPending(true);
     try {
       const response = await fetch(`/api/categories/${category.id}/move`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ direction }),
+      });
+      if (!response.ok) {
+        setMessage(await errorMessage(response));
+        return;
+      }
+      await loadCatalog();
+    } catch {
+      setMessage('Déplacement impossible.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const moveFilm = async (film: Film, direction: 'up' | 'down') => {
+    if (pending) return;
+    setMessage('');
+    setPending(true);
+    try {
+      const response = await fetch(`/api/projects/${film.id}/move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ direction }),
@@ -222,6 +252,7 @@ export default function AdminPage() {
         return;
       }
       setEditingId(null);
+      setCategoryImageUrl('');
       await loadCatalog();
     } catch {
       setMessage('Enregistrement impossible.');
@@ -275,6 +306,35 @@ export default function AdminPage() {
     }
   };
 
+  const saveFilm = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending || !editingFilmId) return;
+    setMessage('');
+    setPending(true);
+    setUploadingId(editingFilmId);
+    const body = new FormData(event.currentTarget);
+    try {
+      const response = await fetch(`/api/projects/${editingFilmId}`, { method: 'PATCH', body });
+      if (!response.ok) {
+        setMessage(await errorMessage(response));
+        return;
+      }
+      setEditingFilmId(null);
+      setEditFilmUrl('');
+      await loadCatalog();
+    } catch {
+      setMessage('Modification impossible.');
+    } finally {
+      setPending(false);
+      setUploadingId(null);
+    }
+  };
+
+  const startEditFilm = (film: Film) => {
+    setEditingFilmId(film.id);
+    setEditFilmUrl(film.video);
+  };
+
   const createDraft = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
@@ -293,7 +353,7 @@ export default function AdminPage() {
       setDraftUrlByCategory((current) => ({ ...current, [categoryId]: '' }));
       await loadCatalog();
     } catch {
-      setMessage('Brouillon impossible.');
+      setMessage('Mise de côté impossible.');
     } finally {
       setPending(false);
     }
@@ -328,7 +388,7 @@ export default function AdminPage() {
 
   const removeDraft = async (draft: Draft) => {
     if (pending) return;
-    if (!window.confirm(`Supprimer le brouillon « ${draft.title} » ?`)) return;
+    if (!window.confirm(`Supprimer « ${draft.title} » des éléments mis de côté ?`)) return;
     setMessage('');
     setPending(true);
     try {
@@ -359,6 +419,10 @@ export default function AdminPage() {
       if (!response.ok) {
         setMessage(await errorMessage(response));
         return;
+      }
+      if (editingFilmId === film.id) {
+        setEditingFilmId(null);
+        setEditFilmUrl('');
       }
       await loadCatalog();
     } catch {
@@ -418,45 +482,41 @@ export default function AdminPage() {
           </div>
         )}
         <p className={`${styles.help} `}>
-          {catalogWritable
-            ? 'Ici tu peux publier catégories et projets (fichiers, liens release ou YouTube). Les brouillons laissés en prod apparaissent aussi ici.'
-            : 'Sur la prod, laisse seulement un brouillon (nom + lien Drive, Dropbox, YouTube…). La publication se fait ensuite en local.'}
+          Pour publier tout de suite : ajoute un projet avec un lien YouTube (+ miniature). Pour un dossier Drive à traiter plus tard : mets-le de côté.
         </p>
         {message && <p className={styles.error}>{message}</p>}
 
-        {catalogWritable && (
-          <section className={styles.block}>
-            <button className={styles.fold} type="button" aria-expanded={categoryOpen} onClick={() => setCategoryOpen((open) => !open)}>
-              <h2>Nouvelle catégorie</h2>
-              <span className={styles.foldMark} aria-hidden="true">
-                <Chevron direction={categoryOpen ? 'up' : 'down'} />
-              </span>
-            </button>
-            {categoryOpen && <form className={styles.form} style={{ marginTop: '2rem' }} onSubmit={createCategory}>
-              <label>
-                Nom
-                <input name="title" required maxLength={80} placeholder="Documentaire" />
-              </label>
-              <label>
-                Texte de la carte
-                <input name="cardText" required maxLength={280} />
-              </label>
-              <label>
-                Titre du slide
-                <textarea name="slideTitle" maxLength={80} rows={2} placeholder="Optionnel. Sinon, le nom est repris." />
-              </label>
-              <label>
-                Description
-                <textarea name="description" required maxLength={2000} />
-              </label>
-              <label>
-                Image
-                <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
-              </label>
-              <button type="submit" disabled={pending}>Créer la catégorie</button>
-            </form>}
-          </section>
-        )}
+        <section className={styles.block}>
+          <button className={styles.fold} type="button" aria-expanded={categoryOpen} onClick={() => setCategoryOpen((open) => !open)}>
+            <h2>Nouvelle catégorie</h2>
+            <span className={styles.foldMark} aria-hidden="true">
+              <Chevron direction={categoryOpen ? 'up' : 'down'} />
+            </span>
+          </button>
+          {categoryOpen && <form className={styles.form} style={{ marginTop: '2rem' }} onSubmit={createCategory}>
+            <label>
+              Nom
+              <input name="title" required maxLength={80} placeholder="Documentaire" />
+            </label>
+            <label>
+              Texte de la carte
+              <input name="cardText" required maxLength={280} />
+            </label>
+            <label>
+              Titre du slide
+              <textarea name="slideTitle" maxLength={80} rows={2} placeholder="Optionnel. Sinon, le nom est repris." />
+            </label>
+            <label>
+              Description
+              <textarea name="description" required maxLength={2000} />
+            </label>
+            <label>
+              Image (max 4 Mo)
+              <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
+            </label>
+            <button type="submit" disabled={pending}>Créer la catégorie</button>
+          </form>}
+        </section>
 
         <section className={styles.categoryList}>
           <h2>Catégories<span>.</span></h2>
@@ -466,16 +526,14 @@ export default function AdminPage() {
             return (
             <article key={category.id} className={styles.category}>
               <div className={styles.categoryBar}>
-                {catalogWritable && (
-                  <div className={styles.moves}>
-                    <button className={styles.shift} type="button" aria-label="Monter" onClick={() => moveCategory(category, 'up')} disabled={pending || index === 0}>
-                      <MoveArrow direction="up" />
-                    </button>
-                    <button className={styles.shift} type="button" aria-label="Descendre" onClick={() => moveCategory(category, 'down')} disabled={pending || index === categories.length - 1}>
-                      <MoveArrow direction="down" />
-                    </button>
-                  </div>
-                )}
+                <div className={styles.moves}>
+                  <button className={styles.shift} type="button" aria-label="Monter" onClick={() => moveCategory(category, 'up')} disabled={pending || index === 0}>
+                    <MoveArrow direction="up" />
+                  </button>
+                  <button className={styles.shift} type="button" aria-label="Descendre" onClick={() => moveCategory(category, 'down')} disabled={pending || index === categories.length - 1}>
+                    <MoveArrow direction="down" />
+                  </button>
+                </div>
                 <button
                   className={styles.fold}
                   type="button"
@@ -496,89 +554,274 @@ export default function AdminPage() {
                 <p className={styles.hint}>{category.cardText}</p>
                 <p className={styles.summary}>{category.description}</p>
               </div>
-              {catalogWritable && (
-                editingId === category.id ? (
-                  <form className={styles.form} onSubmit={saveCategory}>
-                    <input type="hidden" name="categoryId" value={category.id} />
-                    <label>
-                      Nom
-                      <input name="title" required maxLength={80} defaultValue={category.title} />
-                    </label>
-                    <label>
-                      Texte de la carte
-                      <input name="cardText" required maxLength={280} defaultValue={category.cardText} />
-                    </label>
-                    <label>
-                      Titre du slide
-                      <textarea name="slideTitle" maxLength={80} rows={2} defaultValue={category.slideTitle} />
-                    </label>
-                    <label>
-                      Description
-                      <textarea name="description" required maxLength={2000} defaultValue={category.description} />
-                    </label>
-                    <label>
-                      Nouvelle image, optionnelle
-                      <input name="image" type="file" accept="image/jpeg,image/png,image/webp" />
-                    </label>
-                    <div className={styles.actions}>
-                      <button type="submit" disabled={pending}>Enregistrer</button>
-                      <button className={styles.ghost} type="button" onClick={() => setEditingId(null)} disabled={pending}>
-                        Annuler
+              {editingId === category.id ? (
+                <form className={styles.form} onSubmit={saveCategory}>
+                  <input type="hidden" name="categoryId" value={category.id} />
+                  <label>
+                    Nom
+                    <input name="title" required maxLength={80} defaultValue={category.title} />
+                  </label>
+                  <label>
+                    Texte de la carte
+                    <input name="cardText" required maxLength={280} defaultValue={category.cardText} />
+                  </label>
+                  <label>
+                    Titre du slide
+                    <textarea name="slideTitle" maxLength={80} rows={2} defaultValue={category.slideTitle} />
+                  </label>
+                  <label>
+                    Description
+                    <textarea name="description" required maxLength={2000} defaultValue={category.description} />
+                  </label>
+                  <fieldset className={styles.imagePick} disabled={pending}>
+                    <legend>Image de la catégorie</legend>
+                    <input type="hidden" name="imageUrl" value={categoryImageUrl} />
+                    <div className={styles.imagePickGrid}>
+                      <button
+                        type="button"
+                        className={styles.imagePickCard}
+                        data-active={categoryImageUrl === ''}
+                        aria-pressed={categoryImageUrl === ''}
+                        onClick={() => setCategoryImageUrl('')}
+                      >
+                        <span className={styles.imagePickThumb}>
+                          <Image src={category.image} alt="" width={160} height={90} />
+                        </span>
+                        <span className={styles.imagePickLabel}>Actuelle</span>
                       </button>
+                      {category.projects.flatMap((film) => {
+                        const thumb = projectThumb(film);
+                        if (!thumb) return [];
+                        return [
+                          <button
+                            key={film.id}
+                            type="button"
+                            className={styles.imagePickCard}
+                            data-active={categoryImageUrl === thumb}
+                            aria-pressed={categoryImageUrl === thumb}
+                            onClick={() => setCategoryImageUrl(thumb)}
+                          >
+                            <span className={styles.imagePickThumb}>
+                              <Image src={thumb} alt="" width={160} height={90} />
+                            </span>
+                            <span className={styles.imagePickLabel}>
+                              {film.title}
+                              {!film.poster ? ' · YouTube' : ''}
+                            </span>
+                          </button>,
+                        ];
+                      })}
                     </div>
-                  </form>
-                ) : (
+                    <label>
+                      Ou nouvelle image (max 4 Mo)
+                      <input name="image" type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} />
+                    </label>
+                  </fieldset>
                   <div className={styles.actions}>
-                    <button className={styles.ghost} type="button" onClick={() => setEditingId(category.id)} disabled={pending}>
-                      Modifier
-                    </button>
-                    <button className={styles.danger} type="button" onClick={() => removeCategory(category)} disabled={pending}>
-                      Supprimer la catégorie
+                    <button type="submit" disabled={pending}>Enregistrer</button>
+                    <button
+                      className={styles.ghost}
+                      type="button"
+                      onClick={() => {
+                        setEditingId(null);
+                        setCategoryImageUrl('');
+                      }}
+                      disabled={pending}
+                    >
+                      Annuler
                     </button>
                   </div>
-                )
+                </form>
+              ) : (
+                <div className={styles.actions}>
+                  <button
+                    className={styles.ghost}
+                    type="button"
+                    onClick={() => {
+                      setEditingId(category.id);
+                      setCategoryImageUrl('');
+                    }}
+                    disabled={pending}
+                  >
+                    Modifier
+                  </button>
+                  <button className={styles.danger} type="button" onClick={() => removeCategory(category)} disabled={pending}>
+                    Supprimer la catégorie
+                  </button>
+                </div>
               )}
               <div className={styles.films}>
                 <h4>Projets déjà ajoutés</h4>
                 {category.projects.length === 0 && <p className={styles.hint}>Aucun projet.</p>}
-                {category.projects.map((film) => (
-                  <div key={film.id} className={styles.film}>
-                    <div>
-                      <strong>{film.title}</strong>
-                      <p>{film.video}</p>
-                    </div>
-                    {catalogWritable && (
-                      <button className={styles.danger} type="button" onClick={() => removeFilm(film)} disabled={pending}>
-                        Supprimer
-                      </button>
+                {category.projects.map((film, filmIndex) => (
+                  <div key={film.id} className={`${styles.film} ${styles.draftFilm}`}>
+                    {editingFilmId === film.id ? (
+                      <form className={styles.form} onSubmit={saveFilm}>
+                        <label>
+                          Nom du projet
+                          <input name="title" required maxLength={120} defaultValue={film.title} disabled={pending} />
+                        </label>
+                        {heavyMediaUpload && (
+                          <label>
+                            Nouveau fichier vidéo, optionnel
+                            <input name="video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" disabled={pending} />
+                          </label>
+                        )}
+                        <label>
+                          {projectUrlLabel(
+                            classifyHttpsUrl(editFilmUrl),
+                            Boolean(editFilmUrl.trim())
+                          )}
+                          <input
+                            name="videoUrl"
+                            type="url"
+                            required={!heavyMediaUpload}
+                            placeholder="https://www.youtube.com/watch?v=…"
+                            disabled={pending}
+                            value={editFilmUrl}
+                            onChange={(event) => setEditFilmUrl(event.target.value)}
+                          />
+                        </label>
+                        <label>
+                          {film.poster ? 'Nouvelle miniature, optionnelle (max 4 Mo)' : 'Miniature optionnelle (max 4 Mo)'}
+                          <input name="poster" type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} />
+                        </label>
+                        <div className={styles.actions}>
+                          <button type="submit" disabled={pending || uploadingId === film.id}>
+                            {uploadingId === film.id ? 'Envoi…' : 'Enregistrer'}
+                          </button>
+                          <button
+                            className={styles.ghost}
+                            type="button"
+                            disabled={pending}
+                            onClick={() => {
+                              setEditingFilmId(null);
+                              setEditFilmUrl('');
+                            }}
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className={styles.draftFilmRow}>
+                        <div className={styles.moves}>
+                          <button
+                            className={styles.shift}
+                            type="button"
+                            aria-label="Monter"
+                            onClick={() => moveFilm(film, 'up')}
+                            disabled={pending || filmIndex === 0}
+                          >
+                            <MoveArrow direction="up" />
+                          </button>
+                          <button
+                            className={styles.shift}
+                            type="button"
+                            aria-label="Descendre"
+                            onClick={() => moveFilm(film, 'down')}
+                            disabled={pending || filmIndex === category.projects.length - 1}
+                          >
+                            <MoveArrow direction="down" />
+                          </button>
+                        </div>
+                        <div>
+                          <strong>{film.title}</strong>
+                          <p>{film.video}</p>
+                        </div>
+                        <div className={styles.actions}>
+                          <button className={styles.ghost} type="button" onClick={() => startEditFilm(film)} disabled={pending}>
+                            Modifier
+                          </button>
+                          <button className={styles.danger} type="button" onClick={() => removeFilm(film)} disabled={pending}>
+                            Supprimer
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
                 ))}
               </div>
+              <form className={styles.filmForm} onSubmit={createFilm}>
+                <h4 style={{ marginBottom: '0.5rem' }}>Ajouter un projet</h4>
+                <p className={styles.hint}>
+                  {heavyMediaUpload
+                    ? 'Publie maintenant avec un lien YouTube (+ miniature), ou un fichier vidéo.'
+                    : 'Publie maintenant avec un lien YouTube et une miniature optionnelle.'}
+                </p>
+                <input type="hidden" name="categoryId" value={category.id} />
+                <label>
+                  Nom du projet
+                  <input name="title" required maxLength={120} disabled={uploadingId === category.id} />
+                </label>
+                <label>
+                  {projectUrlLabel(
+                    classifyHttpsUrl(projectUrlByCategory[category.id] ?? ''),
+                    Boolean((projectUrlByCategory[category.id] ?? '').trim())
+                  )}
+                  <input
+                    name="videoUrl"
+                    type="url"
+                    required={!heavyMediaUpload}
+                    placeholder="https://www.youtube.com/watch?v=…"
+                    disabled={uploadingId === category.id}
+                    value={projectUrlByCategory[category.id] ?? ''}
+                    onChange={(event) =>
+                      setProjectUrlByCategory((current) => ({
+                        ...current,
+                        [category.id]: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                {heavyMediaUpload && (
+                  <label>
+                    Ou fichier vidéo
+                    <input name="video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" disabled={uploadingId === category.id} />
+                  </label>
+                )}
+                <label>
+                  {classifyHttpsUrl(projectUrlByCategory[category.id] ?? '') === 'youtube'
+                    ? 'Miniature optionnelle (sinon YouTube, max 4 Mo)'
+                    : 'Miniature optionnelle (max 4 Mo)'}
+                  <input name="poster" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingId === category.id} />
+                </label>
+                <button
+                  type="submit"
+                  disabled={pending}
+                  className={uploadingId === category.id ? styles.busy : undefined}
+                  aria-busy={uploadingId === category.id}
+                >
+                  {uploadingId === category.id ? 'Envoi en cours…' : 'Publier le projet'}
+                </button>
+              </form>
               <section className={styles.draftBox}>
-                <h4>Brouillon</h4>
+                <h4>Mettre de côté</h4>
+                <p className={styles.hint}>
+                  Pour un dossier Drive (ou un gros fichier) à traiter plus tard — ce n’est pas une publication.
+                </p>
                 {drafts.filter((draft) => draft.categoryId === category.id).map((draft) => (
                   <div key={draft.id} className={`${styles.film} ${styles.draftFilm}`}>
                     {editingDraftId === draft.id ? (
                       <form className={styles.form} onSubmit={saveDraft}>
                         <label>
-                          Nom du projet
+                          Nom
                           <input name="title" required maxLength={120} defaultValue={draft.title} disabled={pending} />
                         </label>
                         <label>
-                          Lien YouTube ou Drive (fichier ou dossier)
+                          Lien Drive (fichier ou dossier)
                           <input
                             name="folderUrl"
                             type="url"
                             required
-                            placeholder="https://"
+                            placeholder="https://drive.google.com/…"
                             disabled={pending}
                             value={editDraftUrl}
                             onChange={(event) => setEditDraftUrl(event.target.value)}
                           />
                         </label>
                         <label>
-                          {draft.poster ? 'Nouvelle miniature, optionnelle' : 'Miniature, optionnelle'}
+                          {draft.poster ? 'Nouvelle miniature, optionnelle (max 4 Mo)' : 'Miniature optionnelle (max 4 Mo)'}
                           <input name="poster" type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} />
                         </label>
                         <div className={styles.actions}>
@@ -625,16 +868,16 @@ export default function AdminPage() {
                 <form className={styles.form} style={{ marginTop: '0.5rem' }} onSubmit={createDraft}>
                   <input type="hidden" name="categoryId" value={category.id} />
                   <label>
-                    Nom du projet
+                    Nom
                     <input name="title" required maxLength={120} disabled={pending} />
                   </label>
                   <label>
-                    Lien YouTube ou Drive (fichier ou dossier)
+                    Lien Drive (fichier ou dossier)
                     <input
                       name="folderUrl"
                       type="url"
                       required
-                      placeholder="https://"
+                      placeholder="https://drive.google.com/…"
                       disabled={pending}
                       value={draftUrlByCategory[category.id] ?? ''}
                       onChange={(event) =>
@@ -646,59 +889,12 @@ export default function AdminPage() {
                     />
                   </label>
                   <label>
-                    Miniature, optionnelle
+                    Miniature optionnelle (max 4 Mo)
                     <input name="poster" type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} />
                   </label>
-                  <button type="submit" disabled={pending}>Laisser le brouillon</button>
+                  <button type="submit" disabled={pending}>Mettre de côté</button>
                 </form>
               </section>
-              {catalogWritable && (
-                <form className={styles.filmForm} onSubmit={createFilm}>
-                  <h4 style={{ marginBottom: '0.5rem' }}>Ajouter un projet</h4>
-                  <input type="hidden" name="categoryId" value={category.id} />
-                  <label>
-                    Nom du projet
-                    <input name="title" required maxLength={120} disabled={uploadingId === category.id} />
-                  </label>
-                  <label>
-                    Fichier vidéo
-                    <input name="video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" disabled={uploadingId === category.id} />
-                  </label>
-                  <label>
-                    {projectUrlLabel(
-                      classifyHttpsUrl(projectUrlByCategory[category.id] ?? ''),
-                      Boolean((projectUrlByCategory[category.id] ?? '').trim())
-                    )}
-                    <input
-                      name="videoUrl"
-                      type="url"
-                      placeholder="https://"
-                      disabled={uploadingId === category.id}
-                      value={projectUrlByCategory[category.id] ?? ''}
-                      onChange={(event) =>
-                        setProjectUrlByCategory((current) => ({
-                          ...current,
-                          [category.id]: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                  <label>
-                    {classifyHttpsUrl(projectUrlByCategory[category.id] ?? '') === 'youtube'
-                      ? 'Miniature optionnelle (sinon miniature YouTube)'
-                      : 'Miniature, optionnelle'}
-                    <input name="poster" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingId === category.id} />
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={pending}
-                    className={uploadingId === category.id ? styles.busy : undefined}
-                    aria-busy={uploadingId === category.id}
-                  >
-                    {uploadingId === category.id ? 'Envoi en cours…' : 'Ajouter le film'}
-                  </button>
-                </form>
-              )}
               </>}
             </article>
             );

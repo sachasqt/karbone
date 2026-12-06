@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { readSession, unauthorized } from "@/lib/admin-session"
-import { canWriteCatalog, catalogWriteForbidden } from "@/lib/catalog-guard"
+import { canUploadHeavyMedia, heavyMediaForbidden } from "@/lib/catalog-guard"
 import { uploadReleaseAsset } from "@/lib/github-release"
 import { addProject, isHttpsUrl, isSafeId, removeImage, saveImage } from "@/lib/catalog"
 
@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic"
 
 export async function POST(request: Request) {
   if (!readSession(request)) return unauthorized()
-  if (!canWriteCatalog()) return catalogWriteForbidden()
   const form = await request.formData()
   const categoryId = String(form.get("categoryId") ?? "")
   const title = String(form.get("title") ?? "")
@@ -23,17 +22,18 @@ export async function POST(request: Request) {
   try {
     let video = ""
     if (videoFile instanceof File && videoFile.size > 0) {
+      if (!canUploadHeavyMedia()) return heavyMediaForbidden()
       video = await uploadReleaseAsset(videoFile)
     } else if (isHttpsUrl(videoUrl.trim())) {
       video = videoUrl.trim()
     } else {
       return NextResponse.json(
-        { error: "Envoie un fichier, ou colle le lien https de la release." },
+        { error: "Envoie un fichier (local), ou colle un lien YouTube / release." },
         { status: 400 }
       )
     }
     if (poster instanceof File && poster.size > 0) {
-      posterPath = await saveImage(poster)
+      posterPath = await saveImage(poster, "poster")
     }
     const project = await addProject({ categoryId, title, video, poster: posterPath })
     return NextResponse.json({ project })

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server"
 import { readSession, unauthorized } from "@/lib/admin-session"
-import { canWriteCatalog, catalogWriteForbidden } from "@/lib/catalog-guard"
 import { isSafeId, moveCategory } from "@/lib/catalog"
 
 export const runtime = "nodejs"
@@ -8,7 +7,6 @@ export const dynamic = "force-dynamic"
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   if (!readSession(request)) return unauthorized()
-  if (!canWriteCatalog()) return catalogWriteForbidden()
   const { id } = await context.params
   if (!isSafeId(id)) return NextResponse.json({ error: "Identifiant invalide." }, { status: 400 })
   let direction: "up" | "down" = "up"

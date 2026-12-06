@@ -64,13 +64,83 @@
 }
 
 .page input,
-.page textarea {
+.page textarea,
+.page select {
   background: var(--color-black);
   color: var(--color-white);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 0.6rem;
   padding: 0.7rem 0.8rem;
   font: inherit;
+}
+
+.imagePick {
+  margin: 0;
+  padding: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.imagePick legend {
+  padding: 0 0.35rem;
+  color: var(--color-gray);
+  font-size: 0.85rem;
+}
+
+.imagePickGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: 0.65rem;
+}
+
+.imagePickCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  align-items: stretch;
+  padding: 0.35rem;
+  background: var(--color-black) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.7rem;
+  color: var(--color-white);
+  cursor: pointer;
+  text-align: left;
+}
+
+.imagePickCard[data-active='true'] {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.imagePickCard[data-active='true'] .imagePickThumb {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85), 0 0 18px rgba(255, 255, 255, 0.35);
+}
+
+.imagePickThumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 0.45rem;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.imagePickThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.imagePickLabel {
+  font-size: 0.72rem;
+  line-height: 1.25;
+  color: var(--color-white);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .page textarea {
@@ -366,6 +436,11 @@
   gap: 1rem;
   width: 100%;
   align-items: center;
+}
+
+.draftFilmRow > div:not(.moves):not(.actions) {
+  flex: 1;
+  min-width: 0;
 }
 
 .film p {

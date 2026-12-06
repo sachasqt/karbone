@@ -1,6 +1,13 @@
 import { randomBytes } from "node:crypto"
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises"
+import { readFile, unlink } from "node:fs/promises"
 import path from "node:path"
+import {
+  deleteReleaseAsset,
+  readCatalogAsset,
+  releaseAssetName,
+  uploadCatalogImage,
+  writeCatalogAsset,
+} from "@/lib/github-release"
 
 export type Category = {
   id: string
@@ -28,16 +35,9 @@ export type PublicCategory = Category & { projects: Project[] }
 
 const FILE = path.join(process.cwd(), "data", "catalog.json")
 const UPLOADS = path.join(process.cwd(), "public", "uploads")
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024
-
-const IMAGE_EXT: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/jpg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-}
 
 let queue: Promise<unknown> = Promise.resolve()
+let seedPromise: Promise<Catalog> | null = null
 
 function locked<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(fn, fn)
@@ -78,8 +78,7 @@ export function isHttpsUrl(value: string): boolean {
   }
 }
 
-async function readCatalog(): Promise<Catalog> {
-  const raw = await readFile(FILE, "utf8")
+function parseCatalog(raw: string): Catalog {
   const parsed = JSON.parse(raw) as Catalog
   return {
     categories: Array.isArray(parsed.categories) ? parsed.categories : [],
@@ -87,10 +86,31 @@ async function readCatalog(): Promise<Catalog> {
   }
 }
 
+async function readSeedCatalog(): Promise<Catalog> {
+  const raw = await readFile(FILE, "utf8")
+  return parseCatalog(raw)
+}
+
+async function readCatalog(): Promise<Catalog> {
+  const remote = await readCatalogAsset()
+  if (remote) return parseCatalog(remote)
+  // Migration unique : seed depuis le fichier repo vers la release GitHub.
+  if (!seedPromise) {
+    seedPromise = (async () => {
+      const again = await readCatalogAsset()
+      if (again) return parseCatalog(again)
+      const seeded = await readSeedCatalog()
+      await writeCatalogAsset(JSON.stringify({ categories: seeded.categories, projects: seeded.projects }, null, 2))
+      return seeded
+    })().finally(() => {
+      seedPromise = null
+    })
+  }
+  return seedPromise
+}
+
 async function writeCatalog(data: Catalog): Promise<void> {
-  const tmp = `${FILE}.${process.pid}.tmp`
-  await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`)
-  await rename(tmp, FILE)
+  await writeCatalogAsset(JSON.stringify({ categories: data.categories, projects: data.projects }, null, 2))
 }
 
 export async function getPublicCatalog(): Promise<PublicCategory[]> {
@@ -109,38 +129,38 @@ function managedFile(publicPath: string): string | null {
   return full
 }
 
+function imageStillUsed(data: Catalog, url: string): boolean {
+  return (
+    data.categories.some((category) => category.image === url) ||
+    data.projects.some((project) => project.poster === url)
+  )
+}
+
 async function removeManagedIfUnused(data: Catalog, publicPath: string): Promise<void> {
-  if (!publicPath.startsWith("/uploads/")) return
-  const used =
-    data.categories.some((category) => category.image === publicPath) ||
-    data.projects.some((project) => project.poster === publicPath)
-  if (used) return
-  const file = managedFile(publicPath)
-  if (!file) return
-  await unlink(file).catch(() => undefined)
-}
-
-export async function saveImage(file: File): Promise<string> {
-  if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
-    throw new Error("L’image doit faire entre 1 octet et 8 Mo.")
+  if (!publicPath) return
+  if (imageStillUsed(data, publicPath)) return
+  if (publicPath.startsWith("/uploads/")) {
+    const file = managedFile(publicPath)
+    if (file) await unlink(file).catch(() => undefined)
+    return
   }
-  const extFromType = IMAGE_EXT[file.type]
-  const nameExt = file.name.split(".").pop()?.toLowerCase()
-  const extFromName = nameExt === "jpeg" ? "jpg" : nameExt
-  const ext = extFromType || (extFromName && ["jpg", "png", "webp"].includes(extFromName) ? extFromName : "")
-  if (!ext) throw new Error("Image acceptée : jpg, png ou webp.")
-  await mkdir(UPLOADS, { recursive: true })
-  const filename = `${Date.now()}-${randomBytes(4).toString("hex")}.${ext}`
-  const full = path.join(UPLOADS, filename)
-  const bytes = Buffer.from(await file.arrayBuffer())
-  await writeFile(full, bytes)
-  return `/uploads/${filename}`
+  if (releaseAssetName(publicPath)) {
+    await deleteReleaseAsset(publicPath).catch(() => undefined)
+  }
 }
 
-export async function removeImage(publicPath: string): Promise<void> {
-  const file = managedFile(publicPath)
-  if (!file) return
-  await unlink(file).catch(() => undefined)
+export async function saveImage(file: File, kind: "poster" | "category" = "poster"): Promise<string> {
+  return uploadCatalogImage(file, kind)
+}
+
+export async function removeImage(url: string): Promise<void> {
+  if (!url) return
+  if (url.startsWith("/uploads/")) {
+    const file = managedFile(url)
+    if (file) await unlink(file).catch(() => undefined)
+    return
+  }
+  if (releaseAssetName(url)) await deleteReleaseAsset(url).catch(() => undefined)
 }
 
 type NewCategory = {
@@ -243,6 +263,27 @@ export function moveCategory(id: string, direction: "up" | "down"): Promise<void
   })
 }
 
+export function moveProject(id: string, direction: "up" | "down"): Promise<void> {
+  return locked(async () => {
+    const data = await readCatalog()
+    const project = data.projects.find((item) => item.id === id)
+    if (!project) throw new Error("Film introuvable.")
+    const siblings = data.projects
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => item.categoryId === project.categoryId)
+    const pos = siblings.findIndex(({ item }) => item.id === id)
+    if (pos < 0) throw new Error("Film introuvable.")
+    const targetPos = direction === "up" ? pos - 1 : pos + 1
+    if (targetPos < 0 || targetPos >= siblings.length) return
+    const from = siblings[pos].index
+    const to = siblings[targetPos].index
+    const swap = data.projects[from]
+    data.projects[from] = data.projects[to]
+    data.projects[to] = swap
+    await writeCatalog(data)
+  })
+}
+
 export function removeCategory(id: string): Promise<void> {
   return locked(async () => {
     const data = await readCatalog()
@@ -284,6 +325,32 @@ export function addProject(input: NewProject): Promise<Project> {
     }
     data.projects.push(project)
     await writeCatalog(data)
+    return project
+  })
+}
+
+type ProjectUpdate = {
+  title: string
+  video: string
+  poster?: string
+}
+
+export function updateProject(id: string, input: ProjectUpdate): Promise<Project> {
+  return locked(async () => {
+    const data = await readCatalog()
+    const project = data.projects.find((item) => item.id === id)
+    if (!project) throw new Error("Film introuvable.")
+    const title = input.title.trim()
+    if (!title) throw new Error("Le nom du film est obligatoire.")
+    if (!isHttpsUrl(input.video.trim())) throw new Error("Le lien vidéo doit commencer par https://.")
+    const previousPoster = project.poster
+    project.title = title
+    project.video = input.video.trim()
+    if (input.poster !== undefined) project.poster = input.poster
+    await writeCatalog(data)
+    if (input.poster !== undefined && input.poster !== previousPoster) {
+      await removeManagedIfUnused(data, previousPoster)
+    }
     return project
   })
 }

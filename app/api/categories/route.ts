@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server"
 import { readSession, unauthorized } from "@/lib/admin-session"
-import { canWriteCatalog, catalogWriteForbidden } from "@/lib/catalog-guard"
 import { addCategory, removeImage, saveImage } from "@/lib/catalog"
 
 export const runtime = "nodejs"
@@ -8,7 +7,6 @@ export const dynamic = "force-dynamic"
 
 export async function POST(request: Request) {
   if (!readSession(request)) return unauthorized()
-  if (!canWriteCatalog()) return catalogWriteForbidden()
   const form = await request.formData()
   const title = String(form.get("title") ?? "")
   const cardText = String(form.get("cardText") ?? "")
@@ -20,7 +18,7 @@ export async function POST(request: Request) {
   }
   let imagePath = ""
   try {
-    imagePath = await saveImage(image)
+    imagePath = await saveImage(image, "category")
     const category = await addCategory({ title, cardText, slideTitle, description, image: imagePath })
     return NextResponse.json({ category })
   } catch (error) {
